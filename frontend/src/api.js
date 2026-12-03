@@ -1,5 +1,5 @@
 const DIRECT_API = import.meta.env.VITE_API_URL || "https://hermes-pro-api-commercial.onrender.com";
-const PROXY_API = import.meta.env.VITE_API_PROXY || "";
+const PROXY_API = import.meta.env.VITE_API_PROXY || (import.meta.env.PROD ? "/api/hermes?path=" : "");
 
 async function request(base, path, options = {}) {
   let route = String(path || "");
@@ -26,9 +26,11 @@ async function request(base, path, options = {}) {
 }
 
 function apiCandidates() {
-  // This isolated preview uses the current public Render API to validate UI behavior.
-  // Production must use the server-side private proxy before promotion.
-  if (PROXY_API) return [{ label: "Proxy privado", base: PROXY_API }];
+  // Production uses the private proxy by default. Preview can override it for live integration tests.
+  if (PROXY_API) {
+    const directOverride = /^https:\/\//i.test(PROXY_API);
+    return [{ label: directOverride ? "API principal (Render)" : "Proxy privado", base: PROXY_API }];
+  }
   return [{ label: "API principal (Render)", base: DIRECT_API }];
 }
 
