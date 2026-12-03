@@ -52,21 +52,37 @@ function App() {
     if (!candidate) return;
     setAuthBusy(true);
     setAuthError("");
-    setAdminToken(candidate);
     try {
       await warmApi();
+      await call("/api/v1/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ password: candidate }),
+      });
+      setAdminToken(true);
       await call("/api/v1/auth/verify");
       setAuthenticated(true);
       setAuthKey("");
     } catch (error) {
       clearAdminToken();
-      setAuthError(error.message || "Acesso negado. Confira a chave configurada no Render.");
+      setAuthError(error.message || "Acesso negado. Confira sua senha privada.");
     } finally {
       setAuthBusy(false);
     }
   };
 
-  const logout = () => {
+  useEffect(() => {
+    let alive = true;
+    call("/api/v1/auth/verify").then(() => {
+      if (alive) {
+        setAdminToken(true);
+        setAuthenticated(true);
+      }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  const logout = async () => {
+    try { await call("/api/v1/auth/logout", { method: "POST" }); } catch {}
     clearAdminToken();
     setAuthenticated(false);
     setProducts([]); setJobs([]); setIntegrations([]); setDashboard({});
@@ -264,12 +280,12 @@ function AuthGate({ value, onChange, onSubmit, busy, error }) {
       <div className="auth-mark">H</div>
       <span className="auth-kicker">HERMES PRO / ACESSO PRIVADO</span>
       <h1>Bem-vindo de volta.</h1>
-      <p>Informe a chave privada configurada no serviço de API do Render para abrir seu Command Center.</p>
-      <label htmlFor="hermes-access-key">Chave de acesso</label>
-      <input id="hermes-access-key" type="password" autoComplete="current-password" value={value} onFocus={() => { warmApi(); }} onChange={event => onChange(event.target.value)} placeholder="HERMES_API_KEY" required autoFocus />
+      <p>Entre com a senha de administrador do Hermes para abrir seu Command Center.</p>
+      <label htmlFor="hermes-access-key">Senha privada</label>
+      <input id="hermes-access-key" type="password" autoComplete="current-password" value={value} onFocus={() => { warmApi(); }} onChange={event => onChange(event.target.value)} placeholder="Senha do Hermes" required autoFocus />
       {error && <div className="auth-error" role="alert">{error}</div>}
       <button className="primary auth-submit" type="submit" disabled={busy || !value.trim()}>{busy ? "Validando acesso…" : "Entrar no Hermes"}</button>
-      <small>A chave é mantida somente na memória desta aba e não é salva no armazenamento do navegador.</small>
+      <small>A sessão é protegida por cookie HttpOnly e expira automaticamente após 12 horas.</small>
     </form>
   </main>;
 }
