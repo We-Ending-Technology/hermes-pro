@@ -6,7 +6,7 @@ import "./diagnostics.css";
 import LowTicketFactory from "./views/LowTicketFactory.jsx";
 
 const NAV = [
-  ["⌂", "Início"], ["✦", "Hermes"], ["⌁", "Radar"], ["⚗", "Fábrica"], ["◈", "Produtos"],
+  ["⌂", "Início"], ["✦", "Hermes"], ["⌁", "Radar"], ["⚗", "Fábrica"], ["◈", "Produtos"], ["▣", "Pedidos"],
   ["▣", "Studio"], ["↗", "Publicação"], ["$", "Vendas"], ["◌", "Analytics"], ["◇", "Experimentos"], ["$", "Low-Ticket"],
   ["◎", "Agentes"], ["⟳", "Automação"], ["⌘", "Integrações"], ["≡", "Logs"], ["?", "Guias"], ["▤", "Jobs"]
 ];
@@ -19,6 +19,8 @@ function App() {
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [apiKeyError, setApiKeyError] = useState("");
   const [products, setProducts] = useState([]);
+  const [services, setServices] = useState([]);
+  const [factoryStatus, setFactoryStatus] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [integrations, setIntegrations] = useState([]);
   const [dashboard, setDashboard] = useState({});
@@ -32,6 +34,7 @@ function App() {
   const [chatInput, setChatInput] = useState("");
   const [radar, setRadar] = useState(null);
   const [sales, setSales] = useState(null);
+  const [serviceOrders, setServiceOrders] = useState([]);
   const [analytics, setAnalytics] = useState(null);
 
   const refresh = async () => {
@@ -39,12 +42,15 @@ function App() {
     const health = await safeCall("/health");
     setOnline(Boolean(health?.status === "ok"));
     const results = await Promise.all([
-      safeCall("/api/v1/dashboard"), safeCall("/api/v1/products"), safeCall("/api/v1/jobs"), safeCall("/api/v1/integrations")
+      safeCall("/api/v1/dashboard"), safeCall("/api/v1/products"), safeCall("/api/v1/jobs"), safeCall("/api/v1/integrations"),
+      safeCall("/api/v1/services"), safeCall("/api/v1/factory/status")
     ]);
     if (results[0]) setDashboard(results[0]);
     if (Array.isArray(results[1])) setProducts(results[1]);
     if (Array.isArray(results[2])) setJobs(results[2]);
     if (Array.isArray(results[3])) setIntegrations(results[3]);
+    if (Array.isArray(results[4])) setServices(results[4]);
+    if (results[5]) setFactoryStatus(results[5]);
     setBusy(false);
   };
 
@@ -85,15 +91,17 @@ function App() {
   const createProduct = async (event) => {
     event.preventDefault();
     if (!topic.trim()) return;
-    const product = await action(() => call("/api/v1/products", {
+    const product = await action(() => call("/api/v1/factory/products/draft", {
       method: "POST",
-      body: JSON.stringify({
-        topic: topic.trim(),
-        metadata: { manual_market_override: true }
-      })
-    }), "Produto criado e colocado na fila real. A demanda de mercado ficará identificada como não validada.");
-    if (product) { setSelected(product); setTopic(""); setView("Jobs"); }
+      body: JSON.stringify({ topic: topic.trim() })
+    }), "Rascunho salvo sem IA, sem job e sem consumo de créditos. O conteúdo ainda não foi produzido.");
+    if (product) { setSelected(product); setTopic(""); setView("Produtos"); }
   };
+
+  const createService = async (payload) => action(() => call("/api/v1/factory/services/draft", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  }), "Serviço registrado como candidato. Ainda não foi publicado nem oferecido a clientes.");
 
   const sendChat = async (event) => {
     event.preventDefault();
@@ -110,6 +118,14 @@ function App() {
   const runDiagnostics = async () => setDiagnostics(await diagnose());
   const selectProduct = product => { setSelected(product); setView("Studio"); };
   const loadSales = () => action(() => call("/api/v1/sales"), "Vendas atualizadas.").then(setSales);
+  const loadServiceOrders = async () => {
+    try { const result = await call("/api/v1/service-orders"); setServiceOrders(Array.isArray(result?.items) ? result.items : []); setNotice(""); }
+    catch (error) { setNotice("Pedidos indisponíveis: " + error.message); }
+  };
+  const transitionServiceOrder = async (orderId, payload) => {
+    try { await call(`/api/v1/service-orders/${orderId}/transition`, { method: "POST", body: JSON.stringify(payload) }); setNotice("Etapa do pedido registrada."); await loadServiceOrders(); }
+    catch (error) { setNotice("Etapa não avançada: " + error.message); }
+  };
   const loadAnalytics = () => action(() => call("/api/v1/analytics"), "Analytics atualizado.").then(setAnalytics);
 
   if (apiAccess === "checking") return <div className="shell"><main className="main"><section className="page"><div className="panel">Verificando acesso privado…</div></section></main></div>;
@@ -129,12 +145,13 @@ function App() {
       {view === "Início" && <Home dashboard={dashboard} products={products} jobs={jobs} go={setView} select={selectProduct} diagnostics={diagnostics} runDiagnostics={runDiagnostics} />}
       {view === "Hermes" && <ChatView chat={chat} input={chatInput} setInput={setChatInput} send={sendChat} />}
       {view === "Radar" && <RadarView data={radar} run={() => action(() => call("/api/v1/radar", { method: "POST", body: JSON.stringify(DEFAULT_RADAR) }), "Radar analisado.").then(setRadar)} />}
-      {view === "Fábrica" && <Factory topic={topic} setTopic={setTopic} submit={createProduct} products={products} action={action} /> }
+      {view === "Fábrica" && <Factory topic={topic} setTopic={setTopic} submit={createProduct} products={products} services={services} createService={createService} factoryStatus={factoryStatus} action={action} /> }
       {view === "Produtos" && <Products items={products} select={selectProduct} />}
       {view === "Jobs" && <Jobs jobs={jobs} products={products} action={action} />}
       {view === "Studio" && <Studio product={selected || products[0]} notify={setNotice} refresh={refresh} />}
       {view === "Publicação" && <Publish product={selected || products[0]} integrations={integrations} refresh={refresh} notify={setNotice} />}
       {view === "Vendas" && <SalesView data={sales} load={loadSales} />}
+      {view === "Pedidos" && <ServiceOrdersView orders={serviceOrders} load={loadServiceOrders} transition={transitionServiceOrder} />}
       {view === "Analytics" && <AnalyticsView data={analytics} load={loadAnalytics} />}
       {view === "Experimentos" && <Experiments products={products} radar={radar} />}
       {view === "Low-Ticket" && <LowTicketFactory />}
@@ -175,20 +192,68 @@ function Home({ dashboard, products, jobs, go, select, diagnostics, runDiagnosti
   </Page>;
 }
 function Metric({ label, value }) { return <article className="metric"><span>{label}</span><strong>{value}</strong><small>estado persistido</small></article>; }
-function Factory({ topic, setTopic, submit, products = [], action }) {
+function Factory({ topic, setTopic, submit, products = [], services = [], createService, factoryStatus, action }) {
   const [coverProductId, setCoverProductId] = useState("");
+  const [serviceTitle, setServiceTitle] = useState("");
+  const [serviceBriefing, setServiceBriefing] = useState("");
+  const [serviceHours, setServiceHours] = useState("");
+  const [serviceValue, setServiceValue] = useState("");
+  const [serviceCost, setServiceCost] = useState("");
+  const aiAllowed = factoryStatus?.ai_generation_allowed_by_budget === true;
   const coverProduct = products.find(item => item.id === coverProductId) || products.find(item => item.metadata?.content_data && !item.metadata?.artifact_paths?.cover);
   const coverUrl = coverProduct?.metadata?.artifacts?.cover || coverProduct?.metadata?.cover_url;
   const hasCoverPath = Boolean(coverProduct?.metadata?.artifact_paths?.cover?.path);
-  const generateCover = () => coverProduct && action(() => call(`/api/v1/products/${coverProduct.id}/cover${hasCoverPath ? "?force=true" : ""}`, { method: "POST" }), "Agente de Capas: arquivo gerado, validado e salvo no armazenamento.");
-  return <Page title="Fábrica" sub="Produção editorial, capas e validação comercial com orçamento zero.">
-    <form className="factory-form" onSubmit={submit}><label>Tema do produto<textarea value={topic} onChange={e => setTopic(e.target.value)} minLength="3" required placeholder="Ex.: guia de marketing digital para MEIs" /></label><div className="form-footer"><span>Conteúdo → revisão → capa → PDF/DOCX → auditoria</span><Button primary type="submit">Iniciar produção ↗</Button></div></form>
-    <div className="pipeline">{["IDEIA", "ESTRATÉGIA", "CONTEÚDO", "REVISÃO", "CAPA", "PDF/DOCX", "AUDITORIA"].map((x, i) => <span key={x}>{i ? "→ " : ""}{x}</span>)}</div>
-    <section className="panel" style={{ marginTop: 20 }}><span className="kicker">AGENTE DE CAPAS · GRATUITO</span><h3>Gerar e validar capa do ebook</h3><p>Usa somente os provedores gratuitos configurados (OVHcloud ou AI Horde). A capa é salva no Supabase Storage e validada como PNG vertical de 1200×1800 ou superior.</p>
-      <label>Selecionar ebook<select value={coverProduct?.id || coverProductId} onChange={e => setCoverProductId(e.target.value)}><option value="">Escolha um ebook com conteúdo</option>{products.filter(p => p.metadata?.content_data).map(p => <option key={p.id} value={p.id}>{p.title || p.topic}{p.metadata?.artifact_paths?.cover?.path ? " · já tem capa" : " · sem capa"}</option>)}</select></label>
-      <div className="form-footer"><span>{coverProduct ? (hasCoverPath ? "Capa registrada — pode regenerar" : "Capa pendente") : "Nenhum ebook com conteúdo disponível"}</span><Button primary onClick={generateCover} disabled={!coverProduct}> {hasCoverPath ? "Regenerar capa" : "Gerar capa"} ↗</Button><Button onClick={() => coverProduct && action(() => call(`/api/v1/products/${coverProduct.id}/rebuild-existing`, { method: "POST" }), "Rebuild do ebook enfileirado sem geração de texto paga.")} disabled={!coverProduct || (coverProduct.metadata?.content_data?.illustrations || []).length < 8}>Reconstruir PDF/DOCX</Button></div>
-      {coverUrl && <img src={coverUrl} alt={`Capa de ${coverProduct?.title || coverProduct?.topic}`} style={{ display: "block", width: "min(220px, 100%)", marginTop: 16, borderRadius: 8 }} />}
-    </section></Page>;
+  const generateCover = () => coverProduct && aiAllowed && action(() => call("/api/v1/products/" + coverProduct.id + "/cover" + (hasCoverPath ? "?force=true" : ""), { method: "POST" }), "Capa gerada, validada e salva.");
+  const rebuild = () => coverProduct && aiAllowed && action(() => call("/api/v1/products/" + coverProduct.id + "/rebuild-existing", { method: "POST" }), "Reconstrução enfileirada; o conteúdo existente será validado antes.");
+  const saveService = async (event) => {
+    event.preventDefault();
+    if (!serviceTitle.trim()) return;
+    const result = await createService({
+      title: serviceTitle.trim(),
+      briefing: serviceBriefing.trim(),
+      estimated_hours: serviceHours || null,
+      estimated_value: serviceValue || null,
+      estimated_cost: serviceCost || null
+    });
+    if (result) {
+      setServiceTitle(""); setServiceBriefing(""); setServiceHours(""); setServiceValue(""); setServiceCost("");
+    }
+  };
+  return <Page title="Fábrica de Produtos e Serviços" sub="Rascunhos operacionais sem IA; geração automática e publicação continuam protegidas por orçamento e aprovação.">
+    <div className="metric-grid">
+      <Metric label="Produtos cadastrados" value={products.length} />
+      <Metric label="Serviços cadastrados" value={services.length} />
+      <Metric label="Modo sem IA" value="ATIVO" />
+      <Metric label="Geração por IA" value={aiAllowed ? "ORÇAMENTO OK" : "BLOQUEADA"} />
+    </div>
+    {!aiAllowed && <div className="notice" role="status">Orçamento de IA zerado ou indisponível. A fábrica permite cadastrar e organizar rascunhos, mas não vai chamar modelos, gerar capas por IA ou iniciar produção automática.</div>}
+    <form className="factory-form" onSubmit={submit}>
+      <label>Tema / ideia do produto<textarea value={topic} onChange={e => setTopic(e.target.value)} minLength="3" required placeholder="Ex.: guia prático de gestão de estoque para pequenos negócios" /></label>
+      <div className="form-footer"><span>Cadastro de briefing · sem job automático · sem IA</span><Button primary type="submit">Salvar rascunho do produto ↗</Button></div>
+    </form>
+    <div className="pipeline">{["IDEIA", "BRIEFING", "REVISÃO", "CONTEÚDO", "CAPA", "PDF/DOCX", "AUDITORIA", "APROVAÇÃO"].map((x, i) => <span key={x}>{i ? "→ " : ""}{x}</span>)}</div>
+    <section className="panel" style={{ marginTop: 20 }}>
+      <span className="kicker">FÁBRICA DE SERVIÇOS · MODO SEM IA</span><h3>Cadastrar um serviço</h3>
+      <form className="factory-form" onSubmit={saveService}>
+        <label>Nome do serviço<input value={serviceTitle} onChange={e => setServiceTitle(e.target.value)} minLength="3" maxLength="180" required placeholder="Ex.: configuração de automação de atendimento" /></label>
+        <label>Escopo / briefing<textarea value={serviceBriefing} onChange={e => setServiceBriefing(e.target.value)} maxLength="4000" placeholder="Descreva entregáveis, limites, prazo e o que o cliente precisa fornecer." /></label>
+        <div className="form-grid">
+          <label>Horas estimadas<input type="number" min="0" step="0.5" value={serviceHours} onChange={e => setServiceHours(e.target.value)} placeholder="Ex.: 4" /></label>
+          <label>Valor estimado (R$)<input type="number" min="0" step="0.01" value={serviceValue} onChange={e => setServiceValue(e.target.value)} placeholder="Ex.: 250" /></label>
+          <label>Custo estimado (R$)<input type="number" min="0" step="0.01" value={serviceCost} onChange={e => setServiceCost(e.target.value)} placeholder="Ex.: 30" /></label>
+        </div>
+        <div className="form-footer"><span>Fica como candidato; não cria checkout nem publica.</span><Button primary type="submit" disabled={!serviceTitle.trim()}>Salvar serviço ↗</Button></div>
+      </form>
+      <div className="job-list">{services.length ? services.map(service => <article className="job" key={service.id}><div className="job-icon">◇</div><div className="job-main"><strong>{service.title}</strong><p>{service.briefing || "Sem briefing informado."}</p></div><span className="job-status">{service.status}</span>{service.estimated_value != null && <small>R$ {Number(service.estimated_value).toFixed(2)}</small>}</article>) : <Empty text="Nenhum serviço cadastrado." />}</div>
+    </section>
+    <section className="panel" style={{ marginTop: 20 }}>
+      <span className="kicker">AGENTE DE CAPAS</span><h3>Gerar e validar capa do e-book</h3>
+      <p>A geração por IA depende do orçamento aprovado. Com orçamento zero, esta ação fica bloqueada. Uma capa existente pode ser conferida no Studio.</p>
+      <label>Selecionar e-book<select value={coverProduct?.id || coverProductId} onChange={e => setCoverProductId(e.target.value)}><option value="">Escolha um e-book com conteúdo</option>{products.filter(p => p.metadata?.content_data).map(p => <option key={p.id} value={p.id}>{p.title || p.topic}{p.metadata?.artifact_paths?.cover?.path ? " · já tem capa" : " · sem capa"}</option>)}</select></label>
+      <div className="form-footer"><span>{coverProduct ? (hasCoverPath ? "Capa registrada" : "Capa pendente") : "Nenhum e-book com conteúdo disponível"}</span><Button primary onClick={generateCover} disabled={!coverProduct || !aiAllowed}>{hasCoverPath ? "Regenerar capa" : "Gerar capa"} ↗</Button><Button onClick={rebuild} disabled={!coverProduct || !aiAllowed || (coverProduct?.metadata?.content_data?.illustrations || []).length < 8}>Reconstruir PDF/DOCX</Button></div>
+      {coverUrl && <img src={coverUrl} alt={"Capa de " + (coverProduct?.title || coverProduct?.topic)} style={{ display: "block", width: "min(220px, 100%)", marginTop: 16, borderRadius: 8 }} />}
+    </section>
+  </Page>;
 }
 function ProductCard({ p, onClick }) { const cover = p.metadata?.artifacts?.cover || p.metadata?.cover_url; return <article className="product-card detailed" onClick={onClick}><div className="cover-placeholder" style={{ position: "relative", overflow: "hidden", padding: 0 }}>{cover ? <img src={cover} alt={`Capa de ${p.title || p.topic}`} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "6px" }} /> : <span style={{ padding: 10 }}>H</span>}<small style={{ position: "absolute", bottom: 8, left: 8, padding: "3px 5px", borderRadius: 4, background: "rgba(8,12,24,.82)" }}>{p.status}</small></div><div className="product-info"><span className="tag">EBOOK</span><h4>{p.title || p.topic}</h4><p>{p.topic}</p><div className="product-meta"><span>stage: {p.current_stage}</span><span>{p.metadata?.quality_score ? `${p.metadata.quality_score}/100` : "quality —"}</span></div></div></article>; }
 function Products({ items, select }) { return <Page title="Produtos" sub="Catálogo persistido no Supabase."><div className="product-grid">{items.length ? items.map(p => <ProductCard key={p.id} p={p} onClick={() => select(p)} />) : <Empty text="Nenhum produto ainda." />}</div></Page>; }
@@ -316,6 +381,33 @@ function SalesView({ data, load }) {
     </> : <Empty text="Clique em atualizar para consultar as vendas reais." />}
   </Page>;
 }
+function ServiceOrdersView({ orders, load, transition }) {
+  return <Page title="Pedidos" sub="Pedidos de serviços criados somente após pagamento aprovado e assinatura válida da Kiwify.">
+    <div className="form-footer"><span>Fluxo: pagamento → briefing → execução → validação → entrega registrada.</span><Button primary onClick={load}>Atualizar pedidos</Button></div>
+    {orders.length ? orders.map(order => <ServiceOrderCard key={order.id} order={order} transition={transition} />) : <Empty text="Nenhum pedido de serviço pago foi registrado. Atualize para consultar o banco." />}
+  </Page>;
+}
+function ServiceOrderCard({ order, transition }) {
+  const [briefing, setBriefing] = useState(order.briefing || "");
+  const [executionNotes, setExecutionNotes] = useState(order.execution_notes || "");
+  const [deliverableUrl, setDeliverableUrl] = useState(order.deliverable?.url || "");
+  const [validationPassed, setValidationPassed] = useState(false);
+  const [deliveryReference, setDeliveryReference] = useState("");
+  const title = order.hermes_services?.title || "Serviço";
+  const money = order.amount == null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: order.currency || "BRL" }).format(Number(order.amount));
+  return <article className="panel" style={{ marginTop: 14 }}>
+    <div className="list-row"><div><strong>{title}</strong><small>Pedido {order.external_order_id} · {money}</small></div><span className="status-pill">{order.status}</span></div>
+    <p><small>Pagamento confirmado via {order.provider} · {new Date(order.created_at).toLocaleString("pt-BR")}</small></p>
+    {order.customer_email && <p><small>Contato do comprador: {order.customer_email}</small></p>}
+    {order.status === "awaiting_brief" && <div className="factory-form"><label>Briefing recebido do cliente<textarea value={briefing} onChange={e => setBriefing(e.target.value)} placeholder="Descreva o objetivo, os arquivos recebidos e os requisitos combinados." /></label><Button primary disabled={briefing.trim().length < 20} onClick={() => transition(order.id, { status: "ready_for_execution", briefing })}>Validar briefing</Button></div>}
+    {order.status === "ready_for_execution" && <Button primary onClick={() => transition(order.id, { status: "in_progress" })}>Iniciar execução</Button>}
+    {order.status === "in_progress" && <div className="factory-form"><label>Registro da execução<textarea value={executionNotes} onChange={e => setExecutionNotes(e.target.value)} placeholder="Registre o que foi feito e quais verificações foram executadas." /></label><Button primary disabled={executionNotes.trim().length < 20} onClick={() => transition(order.id, { status: "validation_required", execution_notes: executionNotes })}>Enviar para validação</Button></div>}
+    {order.status === "validation_required" && <div className="factory-form"><label>Link do arquivo/entrega<input value={deliverableUrl} onChange={e => setDeliverableUrl(e.target.value)} placeholder="https://..." /></label><label><input type="checkbox" checked={validationPassed} onChange={e => setValidationPassed(e.target.checked)} /> Confirmei que revisei e validei o arquivo</label><Button primary disabled={!validationPassed || !/^https?:\/\//i.test(deliverableUrl)} onClick={() => transition(order.id, { status: "completed", validation_passed: true, deliverable: { url: deliverableUrl } })}>Aprovar entrega</Button></div>}
+    {order.status === "completed" && <div className="factory-form"><p>Entrega validada. Envie o arquivo ao cliente pelo canal contratado e registre a confirmação abaixo.</p><label>Referência de entrega<input value={deliveryReference} onChange={e => setDeliveryReference(e.target.value)} placeholder="Link enviado, protocolo ou comprovante" /></label><Button primary disabled={deliveryReference.trim().length < 4} onClick={() => transition(order.id, { status: "delivered", delivery_reference: deliveryReference })}>Registrar entrega realizada</Button></div>}
+    {order.status === "payment_reversed" && <p role="alert">Pagamento estornado ou contestado. Execução e entrega bloqueadas.</p>}
+    {order.deliverable?.url && <p><a href={order.deliverable.url} target="_blank" rel="noreferrer">Abrir arquivo validado ↗</a></p>}
+  </article>;
+}
 function AnalyticsView({ data, load }) { return <Page title="Analytics" sub="Insights calculados a partir dos dados persistidos."><Button primary onClick={load}>Atualizar analytics</Button>{data ? <div className="two-col"><div className="panel"><pre>{JSON.stringify(data, null, 2)}</pre></div></div> : <Empty text="Nenhuma leitura carregada." />}</Page>; }
 function ChatView({ chat, input, setInput, send }) { return <Page title="Hermes" sub="Assistente operacional conectado ao AI Gateway."><div className="panel chat-panel"><div className="chat-history">{chat.length ? chat.map((m, i) => <div className={`bubble ${m.role}`} key={i}><span>{m.role === "user" ? "Você" : "Hermes"}</span><p>{m.text}</p>{m.meta && <small>{m.meta}</small>}</div>) : <p>Envie uma instrução. Se o Gemini estiver indisponível, o erro será mostrado claramente.</p>}</div><form className="chat-form" onSubmit={send}><input value={input} onChange={e => setInput(e.target.value)} placeholder="Fale com Hermes…"/><Button primary type="submit">Enviar ↗</Button></form></div></Page>; }
 function DiagnosticsPanel({ data }) { if (!data) return <Empty text="Diagnóstico ainda não executado." />; return <div className="panel diagnostics-grid">{data.checks.map((x, i) => <div className="diag-row" key={`${x.name}-${i}`}><i className={x.status === "online" || x.status === "ready" ? "online" : "offline"}></i><strong>{x.name}</strong><span>{x.status}</span><small>{x.message || ""}</small></div>)}</div>; }
@@ -370,44 +462,65 @@ function Agents() {
   const [runs, setRuns] = useState([]);
   const [prompt, setPrompt] = useState("");
   const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   const load = async () => {
     try {
       const [s, r] = await Promise.all([call("/api/v1/agents/status"), call("/api/v1/agents/runs")]);
-      setStatus(s); setRuns(r?.runs || []);
-    } catch (_) {}
+      setStatus(s);
+      setRuns(Array.isArray(r?.runs) ? r.runs : []);
+      setLoadError("");
+    } catch (error) {
+      setLoadError(error.message || "Não foi possível carregar o estado dos agentes.");
+    }
   };
 
-  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, []);
 
   const dispatch = async (e) => {
     e.preventDefault();
-    if (!prompt.trim()) return;
+    if (!prompt.trim() || !status?.dispatch_ready || sending) return;
     setSending(true);
+    setMessage("");
     try {
-      await call("/api/v1/agents/dispatch", { method: "POST", body: JSON.stringify({ agent: "Hermes Chefe", input: { prompt } }) });
+      const result = await call("/api/v1/agents/dispatch", { method: "POST", body: JSON.stringify({ agent: "Hermes Chefe", input: { prompt } }) });
       setPrompt("");
+      setMessage(result?.status === "queued"
+        ? "Missão registrada na fila. A execução ainda precisa ser confirmada pelo worker."
+        : "O backend não confirmou o enfileiramento da missão.");
       await load();
-    } finally { setSending(false); }
+    } catch (error) {
+      setMessage(error.message || "A missão não foi enviada.");
+    } finally {
+      setSending(false);
+    }
   };
 
-  return <Page title="Agentes" sub="Hermes Chefe coordena especialistas e executa tarefas em background.">
+  const dispatchReady = status?.dispatch_ready === true;
+  const budget = status?.ai_budget;
+  return <Page title="Agentes" sub="Estado real do orquestrador, dependências e execuções persistidas.">
+    {loadError && <div className="notice" role="alert">Falha ao consultar agentes: {loadError}</div>}
     <div className="metric-grid">
-      <Metric label="Chefe" value={status?.chief || "carregando"} />
-      <Metric label="Autonomia" value={status?.autonomy_enabled ? "ON" : "OFF"} />
-      <Metric label="Execuções" value={runs.length} />
-      <Metric label="Fila" value={runs.filter(r => ["pending","running"].includes(r.status)).length} />
+      <Metric label="Hermes Chefe" value={status?.chief || "carregando"} />
+      <Metric label="Despacho" value={dispatchReady ? "LIBERADO" : "BLOQUEADO"} />
+      <Metric label="Execuções registradas" value={runs.length} />
+      <Metric label="Fila registrada" value={runs.filter(r => ["pending","running","retrying","queued"].includes(r.status || r.job_status)).length} />
     </div>
+    {!dispatchReady && status && <div className="notice" role="status">
+      Execução por IA desativada. Motivo: {budget?.reason || status.chief || "dependências não confirmadas"}. O orçamento permanece protegido; esta tela não enviará tarefas enquanto o backend não liberar o despacho.
+    </div>}
     <div className="panel">
       <div className="section-heading"><div><K>EQUIPE</K><h3>Agentes especialistas</h3></div></div>
       <div className="product-row">{(status?.agents || []).map(a => <article className="metric" key={a.name}><span>{a.role}</span><strong>{a.name}</strong><small>{a.status}</small></article>)}</div>
     </div>
     <form className="factory-form" onSubmit={dispatch}>
-      <label>Nova missão autônoma<textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Ex.: investigar jobs falhos e me entregar a causa e a próxima ação." /></label>
-      <div className="form-footer"><span>Chefe → especialistas → Worker → Supabase</span><Button primary type="submit" disabled={sending}>{sending ? "Enviando…" : "Executar missão ↗"}</Button></div>
+      <label>Nova missão do Hermes Chefe<textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Ex.: analisar os jobs com falha e apontar a causa provável." /></label>
+      <div className="form-footer"><span>O envio só é liberado após orçamento, fila e worker serem confirmados.</span><Button primary type="submit" disabled={!dispatchReady || sending || prompt.trim().length < 8}>{sending ? "Enviando…" : "Enviar missão ↗"}</Button></div>
+      {message && <p role="status">{message}</p>}
     </form>
-    <div className="panel"><div className="section-heading"><div><K>HISTÓRICO</K><h3>Execuções</h3></div></div>
-      {runs.length ? runs.slice(0,10).map(r => <article className="panel" key={r.id}><div className="list-row"><strong>{r.job_status || r.status}</strong><span>{r.instruction}</span><small>{r.agent} · {r.attempts ?? 0}/{r.max_attempts ?? 3}</small></div>{r.output?.output && <details><summary>Ver síntese do Chefe</summary><p>{r.output.output}</p><details><summary>Análises dos especialistas</summary>{Object.entries(r.output.specialists || {}).map(([name, finding]) => <p key={name}><b>{name}:</b> {finding}</p>)}</details></details>}{r.job_error && <p role="alert">{r.job_error}</p>}</article>) : <Empty text="Nenhuma execução de agente ainda." />}
+    <div className="panel"><div className="section-heading"><div><K>HISTÓRICO</K><h3>Execuções persistidas</h3></div></div>
+      {runs.length ? runs.slice(0,10).map(r => <article className="panel" key={r.id}><div className="list-row"><strong>{r.job_status || r.status}</strong><span>{r.instruction || r.input?.prompt || "Tarefa sem resumo"}</span><small>{r.agent || "Hermes Chefe"} · {r.attempts ?? 0}/{r.max_attempts ?? 3}</small></div>{r.output?.output && <details><summary>Ver síntese do Chefe</summary><p>{r.output.output}</p><details><summary>Análises dos especialistas</summary>{Object.entries(r.output.specialists || {}).map(([name, finding]) => <p key={name}><b>{name}:</b> {finding}</p>)}</details></details>}{r.job_error && <p role="alert">{r.job_error}</p>}</article>) : <Empty text={loadError ? "Histórico indisponível até restabelecer a API." : "Nenhuma execução de agente registrada."} />}
     </div>
   </Page>;
 }
