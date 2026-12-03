@@ -175,6 +175,24 @@ async def sync_kiwify_ebook_access(
             message = str(exc).lower()
             if "duplicate" not in message and "unique" not in message and "23505" not in message:
                 raise
+            # Resolve the race where approval inserted the entitlement between
+            # our initial lookup and this refund tombstone insert.
+            raced = await database.select(
+                "hermes_ebook_access",
+                params={
+                    "select": "id",
+                    "provider": "eq.kiwify",
+                    "external_order_id": f"eq.{order_id}",
+                    "limit": "1",
+                },
+            )
+            if raced:
+                await database.update(
+                    "hermes_ebook_access",
+                    {"status": revoked_status, "last_event_type": event_type, "revoked_at": now, "updated_at": now},
+                    where={"provider": "eq.kiwify", "external_order_id": f"eq.{order_id}"},
+                )
+                return {"created": False, "revoked": True, "status": revoked_status}
     return None
 
 
@@ -226,13 +244,20 @@ footer{{margin-top:22px;color:#8490a7;font-size:12px}}
 def _allow_attempt(request: Request, email_hash: str) -> bool:
     now = time.monotonic()
     address = request.client.host if request.client else "unknown"
-    key = hashlib.sha256(f"{address}:{email_hash}".encode("utf-8")).hexdigest()
-    recent = [stamp for stamp in _attempts.get(key, []) if now - stamp < _ATTEMPT_WINDOW_SECONDS]
-    if len(recent) >= _MAX_ATTEMPTS:
+    keys = (
+        hashlib.sha256(f"ip:{address}".encode("utf-8")).hexdigest(),
+        hashlib.sha256(f"ip-email:{address}:{email_hash}".encode("utf-8")).hexdigest(),
+    )
+    pending: dict[str, list[float]] = {}
+    for key in keys:
+        recent = [stamp for stamp in _attempts.get(key, []) if now - stamp < _ATTEMPT_WINDOW_SECONDS]
+        if len(recent) >= _MAX_ATTEMPTS:
+            _attempts[key] = recent
+            return False
+        pending[key] = recent
+    for key, recent in pending.items():
+        recent.append(now)
         _attempts[key] = recent
-        return False
-    recent.append(now)
-    _attempts[key] = recent
     if len(_attempts) > 5000:
         for old_key, stamps in list(_attempts.items()):
             if not stamps or now - max(stamps) >= _ATTEMPT_WINDOW_SECONDS:
