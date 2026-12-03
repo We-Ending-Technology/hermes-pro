@@ -1,32 +1,15 @@
 const DIRECT_API = import.meta.env?.VITE_API_URL || "https://hermes-pro-api-commercial.onrender.com";
 const PROXY_API = "";
 
-// A short-lived HttpOnly server session authenticates private API requests.
-let sessionActive = false;
 let warmupPromise = null;
 export function warmApi() {
   if (!warmupPromise) warmupPromise = fetch(DIRECT_API + "/health", { cache: "no-store", credentials: "include" }).then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { warmupPromise = null; });
   return warmupPromise;
 }
 
-export function setAdminToken(value) {
-  sessionActive = Boolean(value);
-}
-
-export function clearAdminToken() {
-  sessionActive = false;
-}
-
-export function hasAdminToken() {
-  return sessionActive;
-}
-
 async function request(base, path, options = {}) {
   const { timeoutMs = 15000, ...fetchOptions } = options;
   const headers = { ...(fetchOptions.headers || {}) };
-  const isPrivateRoute = path.startsWith("/api/v1/")
-    && path !== "/api/v1/auth/login"
-    && path !== "/api/v1/auth/logout";
   if (fetchOptions.body !== undefined && fetchOptions.body !== null && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
 
   const controller = new AbortController();
@@ -41,12 +24,6 @@ async function request(base, path, options = {}) {
     const text = await response.text();
     let body = {};
     try { body = text ? JSON.parse(text) : {}; } catch { body = { detail: text }; }
-    if (response.status === 401 && isPrivateRoute) {
-      clearAdminToken();
-      const error = new Error(body.detail || "Sua sessão expirou. Entre novamente no Hermes.");
-      error.status = 401;
-      throw error;
-    }
     if (!response.ok) {
       const error = new Error(body.detail || ("HTTP " + response.status));
       error.status = response.status;
