@@ -108,7 +108,7 @@ async def ready() -> dict[str, Any]:
             if missing_kiwify_credentials:
                 kiwify_message += " Variáveis ausentes no backend: " + ", ".join(missing_kiwify_credentials) + "."
             elif api_configured:
-                kiwify_message += " A conexão OAuth deve ser confirmada em /api/v1/kiwify/status."
+                kiwify_message += " A identidade da conta foi validada em /api/v1/kiwify/status; confirme que é a mesma loja do Dashboard antes de publicar."
             checks.append({
                 "name": name,
                 "status": "configured" if api_configured else ("webhook_only" if webhook_only else "optional_missing"),
