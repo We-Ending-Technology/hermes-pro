@@ -96,7 +96,7 @@ function App() {
     setChatSending(true);
     const conversation = nextHistory
       .map(item => `${item.role === "user" ? "Usuário" : "Hermes"}: ${item.text}`)
-      .join("\\n")
+      .join("\n")
       .slice(-3800);
     try {
       const result = await call("/api/v1/chat", {
@@ -128,17 +128,20 @@ function App() {
           const agentNames = (agents?.agents || [])
             .map(item => `${item.name}: ${item.status}`)
             .join(", ");
+          const databaseCheck = Array.isArray(ready?.checks)
+            ? ready.checks.find(check => ["supabase", "database"].includes(String(check.name || "").toLowerCase()))
+            : null;
           const report = [
             "Diagnóstico operacional concluído em modo local, sem chamada externa de IA.",
             `API: ${health?.status || "sem resposta"}.`,
-            `Banco: ${ready?.checks?.database || "sem confirmação"}.`,
+            `Banco: ${databaseCheck?.status || "sem confirmação"}${databaseCheck?.message ? ` — ${databaseCheck.message}` : ""}.`,
             `Hermes Chefe: ${agents?.chief || "sem estado"}; worker: ${agents?.worker_status || "sem estado"}.`,
             `Orçamento de IA: ${agents?.ai_budget?.allowed ? "permitido" : "bloqueado"} — ${agents?.ai_budget?.message || "sem detalhe"}.`,
             `Fila consultada: ${jobs.length} jobs; ${active} ativos; ${failed} falhos/dead-letter; ${paused} pausados.`,
             `Produtos consultados: ${products.length}.`,
             `Agentes reportados: ${agentNames || "nenhum"}.`,
             "Resultado: leitura real da API, banco, fila e estado dos agentes; nenhuma escrita ou consumo de créditos foi feito."
-          ].join("\\n");
+          ].join("\n");
           setChat(items => [...items, {
             role: "assistant",
             text: report,
