@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { call, diagnose, setAdminToken, clearAdminToken, hasAdminToken, warmApi } from "./api.js";
+import { call, diagnose } from "./api.js";
 import "./auth.css";
 import "./style.css";
 import "./diagnostics.css";
@@ -23,10 +23,7 @@ function BrazilClock() {
 }
 
 function App() {
-  const [authenticated, setAuthenticated] = useState(false);
-  const [authKey, setAuthKey] = useState("");
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState("");
+  const [authenticated, setAuthenticated] = useState(true);
   const [view, setView] = useState("Início");
   const [products, setProducts] = useState([]);
   const [jobs, setJobs] = useState([]);
@@ -45,49 +42,6 @@ function App() {
   const [analytics, setAnalytics] = useState(null);
   const refreshing = useRef(false);
   const chatPending = useRef(false);
-
-  const login = async (event) => {
-    event.preventDefault();
-    const candidate = authKey.trim();
-    if (!candidate) return;
-    setAuthBusy(true);
-    setAuthError("");
-    try {
-      await warmApi();
-      await call("/api/v1/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ password: candidate }),
-      });
-      setAdminToken(true);
-      await call("/api/v1/auth/verify");
-      setAuthenticated(true);
-      setAuthKey("");
-    } catch (error) {
-      clearAdminToken();
-      setAuthError(error.message || "Acesso negado. Confira sua senha privada.");
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  useEffect(() => {
-    let alive = true;
-    call("/api/v1/auth/verify").then(() => {
-      if (alive) {
-        setAdminToken(true);
-        setAuthenticated(true);
-      }
-    }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
-
-  const logout = async () => {
-    try { await call("/api/v1/auth/logout", { method: "POST" }); } catch {}
-    clearAdminToken();
-    setAuthenticated(false);
-    setProducts([]); setJobs([]); setIntegrations([]); setDashboard({});
-    setNotice("");
-  };
 
   const refresh = async () => {
     if (refreshing.current) return;
@@ -111,7 +65,7 @@ function App() {
 
   const safeCall = async (path, options) => {
     try { return await call(path, options); }
-    catch (error) { if (!hasAdminToken()) setAuthenticated(false); setNotice(error.message); return null; }
+    catch (error) { setNotice(error.message); return null; }
   };
 
   useEffect(() => {
@@ -124,7 +78,7 @@ function App() {
   const action = async (fn, success = "") => {
     setBusy(true);
     try { const result = await fn(); if (success) setNotice(success); return result; }
-    catch (error) { if (!hasAdminToken()) setAuthenticated(false); setNotice(error.message); return null; }
+    catch (error) { setNotice(error.message); return null; }
     finally { await refresh(); setBusy(false); }
   };
 
@@ -239,8 +193,6 @@ function App() {
   const loadSales = () => action(() => call("/api/v1/sales"), "Vendas atualizadas.").then(setSales);
   const loadAnalytics = () => action(() => call("/api/v1/analytics"), "Analytics atualizado.").then(setAnalytics);
 
-  if (!authenticated) return <AuthGate value={authKey} onChange={setAuthKey} onSubmit={login} busy={authBusy} error={authError} />;
-
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">H</div><div><strong>HERMES</strong><span>PRO / COMMAND CENTER</span></div></div>
@@ -249,7 +201,7 @@ function App() {
       <div className="sidebar-foot"><span>LIVE OPS • REAL DATA</span><button onClick={refresh}>↻ Atualizar</button></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div><span className="kicker">HERMES PRO / MONEY OPERATIONS</span><h1>{view}</h1></div><BrazilClock /><div className="top-actions"><span className="api-label"><i className={online ? "online" : "offline"}></i>{online ? "Backend conectado" : "Backend indisponível"}</span><button className="icon-button" onClick={runDiagnostics}>⌁</button><button className="icon-button" onClick={refresh}>↻</button><button className="text-button" onClick={logout}>Sair</button><button className="avatar">W</button></div></header>
+      <header className="topbar"><div><span className="kicker">HERMES PRO / MONEY OPERATIONS</span><h1>{view}</h1></div><BrazilClock /><div className="top-actions"><span className="api-label"><i className={online ? "online" : "offline"}></i>{online ? "Backend conectado" : "Backend indisponível"}</span><button className="icon-button" onClick={runDiagnostics}>⌁</button><button className="icon-button" onClick={refresh}>↻</button><button className="avatar">W</button></div></header>
       {notice && <div className="notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
       {busy && <div className="loading-line"><i /> sincronizando dados reais…</div>}
       {view === "Início" && <Home dashboard={dashboard} products={products} jobs={jobs} go={setView} select={selectProduct} diagnostics={diagnostics} runDiagnostics={runDiagnostics} />}
@@ -273,22 +225,6 @@ function App() {
   </div>;
 }
 
-
-function AuthGate({ value, onChange, onSubmit, busy, error }) {
-  return <main className="auth-screen">
-    <form className="auth-card" onSubmit={onSubmit}>
-      <div className="auth-mark">H</div>
-      <span className="auth-kicker">HERMES PRO / ACESSO PRIVADO</span>
-      <h1>Bem-vindo de volta.</h1>
-      <p>Entre com a senha de administrador do Hermes para abrir seu Command Center.</p>
-      <label htmlFor="hermes-access-key">Senha privada</label>
-      <input id="hermes-access-key" type="password" autoComplete="current-password" value={value} onFocus={() => { warmApi(); }} onChange={event => onChange(event.target.value)} placeholder="Senha do Hermes" required autoFocus />
-      {error && <div className="auth-error" role="alert">{error}</div>}
-      <button className="primary auth-submit" type="submit" disabled={busy || !value.trim()}>{busy ? "Validando acesso…" : "Entrar no Hermes"}</button>
-      <small>A sessão é protegida por cookie HttpOnly e expira automaticamente após 12 horas.</small>
-    </form>
-  </main>;
-}
 
 const K = ({ children }) => <span className="kicker violet">{children}</span>;
 const Button = ({ children, onClick, primary = false, type = "button", disabled = false }) => <button type={type} disabled={disabled} className={primary ? "primary" : "text-button"} onClick={onClick}>{children}</button>;
