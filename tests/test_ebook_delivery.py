@@ -122,6 +122,7 @@ def test_public_delivery_page_does_not_unlock_without_a_webhook_entitlement(monk
     fake = FakeDB()
     monkeypatch.setattr(ebook_delivery, "db", fake)
     monkeypatch.setattr(ebook_delivery.settings, "kiwify_webhook_token", "test-webhook-secret")
+    monkeypatch.setattr(ebook_delivery, "_kiwify_webhook_ready", True)
 
     with TestClient(app, base_url="https://testserver") as client:
         page = client.get("/entrega/ebook-teste")
@@ -133,3 +134,13 @@ def test_public_delivery_page_does_not_unlock_without_a_webhook_entitlement(monk
     assert "Não encontramos uma compra aprovada" in denied.text
     assert "location" not in denied.headers
     assert fake.tokens == []
+
+
+def test_delivery_page_stays_closed_until_webhook_triggers_are_confirmed(monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend.app.main import app
+
+    monkeypatch.setattr(ebook_delivery, "_kiwify_webhook_ready", False)
+    with TestClient(app, base_url="https://testserver") as client:
+        response = client.get("/entrega/ebook-teste")
+    assert response.status_code == 503
