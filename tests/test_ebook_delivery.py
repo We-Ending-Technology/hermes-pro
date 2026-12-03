@@ -113,3 +113,23 @@ async def test_pending_payment_never_creates_ebook_access():
     )
     assert result is None
     assert fake.access == []
+
+
+def test_public_delivery_page_does_not_unlock_without_a_webhook_entitlement(monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend.app.main import app
+
+    fake = FakeDB()
+    monkeypatch.setattr(ebook_delivery, "db", fake)
+    monkeypatch.setattr(ebook_delivery.settings, "kiwify_webhook_token", "test-webhook-secret")
+
+    with TestClient(app, base_url="https://testserver") as client:
+        page = client.get("/entrega/ebook-teste")
+        denied = client.post("/entrega/ebook-teste", data={"email": "buyer@example.com"})
+
+    assert page.status_code == 200
+    assert "E-book de teste" in page.text
+    assert denied.status_code == 200
+    assert "Não encontramos uma compra aprovada" in denied.text
+    assert "location" not in denied.headers
+    assert fake.tokens == []
