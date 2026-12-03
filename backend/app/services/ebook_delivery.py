@@ -20,6 +20,13 @@ from .storage import SupabaseStorage, StorageError
 settings = get_settings()
 db = SupabaseREST(settings)
 router = APIRouter(tags=["ebook-delivery"])
+_kiwify_webhook_ready = False
+
+
+def set_kiwify_webhook_ready(ready: bool) -> None:
+    global _kiwify_webhook_ready
+    _kiwify_webhook_ready = bool(ready)
+
 
 # Small in-process abuse guard for the single-instance free Render deployment.
 # It never stores raw email addresses.
@@ -267,6 +274,8 @@ def _allow_attempt(request: Request, email_hash: str) -> bool:
 
 @router.get("/entrega/{slug}", response_class=HTMLResponse)
 async def ebook_delivery_page(slug: str) -> HTMLResponse:
+    if not _kiwify_webhook_ready:
+        raise HTTPException(status_code=503, detail="Entrega temporariamente indisponível: confirmação Kiwify ainda não validada.")
     product = await _delivery_product(slug)
     if not product:
         raise HTTPException(status_code=404, detail="Página de entrega não encontrada.")
@@ -275,6 +284,8 @@ async def ebook_delivery_page(slug: str) -> HTMLResponse:
 
 @router.post("/entrega/{slug}")
 async def request_ebook_download(slug: str, request: Request):
+    if not _kiwify_webhook_ready:
+        raise HTTPException(status_code=503, detail="Entrega temporariamente indisponível: confirmação Kiwify ainda não validada.")
     product = await _delivery_product(slug)
     if not product:
         raise HTTPException(status_code=404, detail="Página de entrega não encontrada.")
@@ -321,6 +332,8 @@ async def request_ebook_download(slug: str, request: Request):
 
 @router.get("/entrega/{slug}/download")
 async def download_ebook(slug: str, token: str):
+    if not _kiwify_webhook_ready:
+        raise HTTPException(status_code=503, detail="Entrega temporariamente indisponível: confirmação Kiwify ainda não validada.")
     product = await _delivery_product(slug)
     if not product:
         raise HTTPException(status_code=404, detail="Página de entrega não encontrada.")
