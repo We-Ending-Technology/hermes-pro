@@ -118,11 +118,20 @@ async def test_pending_payment_never_creates_ebook_access():
 def test_public_delivery_page_does_not_unlock_without_a_webhook_entitlement(monkeypatch):
     from fastapi.testclient import TestClient
     from backend.app.main import app
+    from backend.app import main as main_module
+
+    class FakeKiwifyClient:
+        configured = True
+        webhook_token = "test-webhook-secret"
+
+        async def ensure_sales_webhook(self, callback_url):
+            assert callback_url.endswith("/api/v1/webhooks/kiwify")
+            return {"created": False, "webhook": {"triggers": ["compra_aprovada", "compra_reembolsada", "chargeback"]}}
 
     fake = FakeDB()
+    monkeypatch.setattr(main_module, "kiwify_api_client", FakeKiwifyClient())
     monkeypatch.setattr(ebook_delivery, "db", fake)
     monkeypatch.setattr(ebook_delivery.settings, "kiwify_webhook_token", "test-webhook-secret")
-    monkeypatch.setattr(ebook_delivery, "_kiwify_webhook_ready", True)
 
     with TestClient(app, base_url="https://testserver") as client:
         page = client.get("/entrega/ebook-teste")
@@ -139,7 +148,13 @@ def test_public_delivery_page_does_not_unlock_without_a_webhook_entitlement(monk
 def test_delivery_page_stays_closed_until_webhook_triggers_are_confirmed(monkeypatch):
     from fastapi.testclient import TestClient
     from backend.app.main import app
+    from backend.app import main as main_module
 
+    class MissingKiwifyClient:
+        configured = False
+        webhook_token = ""
+
+    monkeypatch.setattr(main_module, "kiwify_api_client", MissingKiwifyClient())
     monkeypatch.setattr(ebook_delivery, "_kiwify_webhook_ready", False)
     with TestClient(app, base_url="https://testserver") as client:
         response = client.get("/entrega/ebook-teste")
