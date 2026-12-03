@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { call, diagnose } from "./api.js";
-import "./auth.css";
 import "./style.css";
 import "./diagnostics.css";
 
@@ -23,7 +22,6 @@ function BrazilClock() {
 }
 
 function App() {
-  const [authenticated, setAuthenticated] = useState(true);
   const [view, setView] = useState("Início");
   const [products, setProducts] = useState([]);
   const [jobs, setJobs] = useState([]);
@@ -69,11 +67,10 @@ function App() {
   };
 
   useEffect(() => {
-    if (!authenticated) return undefined;
     refresh();
     const timer = setInterval(refresh, 30000);
     return () => clearInterval(timer);
-  }, [authenticated]);
+  }, []);
 
   const action = async (fn, success = "") => {
     setBusy(true);
