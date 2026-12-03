@@ -5,9 +5,8 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
-import hmac
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -18,7 +17,7 @@ from .agents.orchestrator import SPECIALISTS
 from .agents.specialist import ChiefAgent, SpecialistAgent
 from .api_commercial import router as commercial_router
 from .api_kiwify import router as kiwify_api_router
-from .auth import is_valid_api_key
+from .auth import SESSION_COOKIE_NAME, SESSION_TTL_SECONDS, create_admin_session, is_valid_admin_session
 from .core.config import get_settings
 from .db.supabase import SupabaseREST, SupabaseError
 from .queue import JobQueue
@@ -109,40 +108,78 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_origin_regex=r"https://(hermes-pro-command-center\.onrender\.com|[a-zA-Z0-9-]+\.vercel\.app)$",
-    allow_credentials=False,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# Only signed provider callbacks bypass the private operator key. Every other
-# /api/v1 route, including the frontend verification endpoint, is private.
+# Provider callbacks keep their own signature validation. Admin access uses
+# a short-lived HttpOnly session cookie, never a browser-exposed API key.
 PUBLIC_WEBHOOK_PATHS = {
     "/api/v1/webhooks/hotmart",
     "/api/v1/webhooks/kiwify",
     "/api/v1/webhooks/kiwify/test",
     "/api/v1/webhooks/shopify",
 }
+PUBLIC_AUTH_PATHS = {
+    "/api/v1/auth/login",
+    "/api/v1/auth/logout",
+}
 
 
 @app.middleware("http")
-async def require_private_api_key(request: Request, call_next):
+async def require_private_admin_session(request: Request, call_next):
     path = request.url.path
-    if request.method == "OPTIONS" or not path.startswith("/api/v1/") or path in PUBLIC_WEBHOOK_PATHS:
+    if request.method == "OPTIONS" or not path.startswith("/api/v1/") or path in PUBLIC_WEBHOOK_PATHS or path in PUBLIC_AUTH_PATHS:
         return await call_next(request)
 
-    expected = (settings.hermes_api_key or "").strip()
-    if not expected:
+    if not settings.hermes_admin_password or not settings.hermes_session_secret:
         return JSONResponse(
             status_code=503,
-            content={"detail": "HERMES_API_KEY não está configurada no backend; API privada bloqueada."},
+            content={"detail": "Acesso privado ainda não foi configurado no servidor."},
         )
 
-    supplied = request.headers.get("X-Hermes-API-Key", "").strip()
-    if not is_valid_api_key(supplied, expected):
+    session = request.cookies.get(SESSION_COOKIE_NAME)
+    if not is_valid_admin_session(session, settings.hermes_session_secret):
         return JSONResponse(
             status_code=401,
-            content={"detail": "Chave Hermes ausente ou inválida."},
+            content={"detail": "Sessão ausente ou expirada. Entre novamente no Hermes."},
         )
     return await call_next(request)
+
+
+@app.post("/api/v1/auth/login")
+async def login_private_access(payload: dict[str, Any], response: Response):
+    if not settings.hermes_admin_password or not settings.hermes_session_secret:
+        raise HTTPException(status_code=503, detail="Acesso privado ainda não foi configurado no servidor.")
+    session = create_admin_session(
+        str(payload.get("password") or ""),
+        settings.hermes_admin_password,
+        settings.hermes_session_secret,
+    )
+    if not session:
+        raise HTTPException(status_code=401, detail="Senha incorreta.")
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=session,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+    )
+    return {"authenticated": True, "expires_in": SESSION_TTL_SECONDS}
+
+
+@app.post("/api/v1/auth/logout")
+async def logout_private_access(response: Response):
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+    )
+    return {"authenticated": False}
 
 
 @app.get("/api/v1/auth/verify")
