@@ -227,6 +227,35 @@ async def readiness():
     }
 
 
+
+@app.get("/api/v1/ops/queue-inspection")
+async def inspect_queue_state():
+    """Read-only inspection of Redis processing/dead-letter entries and durable job state."""
+    keys = {
+        "processing": "hermes:jobs:processing",
+        "agent_processing": "hermes:jobs:agent_processing",
+        "dead_letter": "hermes:jobs:dead_letter",
+        "agent_dead_letter": "hermes:jobs:agent_dead_letter",
+    }
+    snapshot = {"depths": await queue.depths(), "entries": {}}
+    for label, redis_key in keys.items():
+        raw_items = await queue.redis.lrange(redis_key, 0, -1)
+        entries = []
+        for raw in raw_items:
+            try:
+                item = json.loads(raw)
+            except (TypeError, ValueError):
+                item = {"raw": str(raw)[:300]}
+            job_id = item.get("job_id") if isinstance(item, dict) else None
+            durable = await store.get_job(str(job_id)) if job_id else None
+            entries.append({
+                **(item if isinstance(item, dict) else {"value": item}),
+                "durable_status": durable.get("status") if durable else "missing",
+                "durable_job_type": durable.get("job_type") if durable else None,
+            })
+        snapshot["entries"][label] = entries
+    return snapshot
+
 @app.get("/api/v1/agents")
 async def list_agents(): return {"agents": registry.names()}
 
