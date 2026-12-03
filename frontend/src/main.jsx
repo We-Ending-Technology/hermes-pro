@@ -19,6 +19,8 @@ function App() {
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [apiKeyError, setApiKeyError] = useState("");
   const [products, setProducts] = useState([]);
+  const [services, setServices] = useState([]);
+  const [factoryStatus, setFactoryStatus] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [integrations, setIntegrations] = useState([]);
   const [dashboard, setDashboard] = useState({});
@@ -39,12 +41,15 @@ function App() {
     const health = await safeCall("/health");
     setOnline(Boolean(health?.status === "ok"));
     const results = await Promise.all([
-      safeCall("/api/v1/dashboard"), safeCall("/api/v1/products"), safeCall("/api/v1/jobs"), safeCall("/api/v1/integrations")
+      safeCall("/api/v1/dashboard"), safeCall("/api/v1/products"), safeCall("/api/v1/jobs"), safeCall("/api/v1/integrations"),
+      safeCall("/api/v1/services"), safeCall("/api/v1/factory/status")
     ]);
     if (results[0]) setDashboard(results[0]);
     if (Array.isArray(results[1])) setProducts(results[1]);
     if (Array.isArray(results[2])) setJobs(results[2]);
     if (Array.isArray(results[3])) setIntegrations(results[3]);
+    if (Array.isArray(results[4])) setServices(results[4]);
+    if (results[5]) setFactoryStatus(results[5]);
     setBusy(false);
   };
 
@@ -85,15 +90,17 @@ function App() {
   const createProduct = async (event) => {
     event.preventDefault();
     if (!topic.trim()) return;
-    const product = await action(() => call("/api/v1/products", {
+    const product = await action(() => call("/api/v1/factory/products/draft", {
       method: "POST",
-      body: JSON.stringify({
-        topic: topic.trim(),
-        metadata: { manual_market_override: true }
-      })
-    }), "Produto criado e colocado na fila real. A demanda de mercado ficará identificada como não validada.");
-    if (product) { setSelected(product); setTopic(""); setView("Jobs"); }
+      body: JSON.stringify({ topic: topic.trim() })
+    }), "Rascunho salvo sem IA, sem job e sem consumo de créditos. O conteúdo ainda não foi produzido.");
+    if (product) { setSelected(product); setTopic(""); setView("Produtos"); }
   };
+
+  const createService = async (payload) => action(() => call("/api/v1/factory/services/draft", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  }), "Serviço registrado como candidato. Ainda não foi publicado nem oferecido a clientes.");
 
   const sendChat = async (event) => {
     event.preventDefault();
@@ -129,7 +136,7 @@ function App() {
       {view === "Início" && <Home dashboard={dashboard} products={products} jobs={jobs} go={setView} select={selectProduct} diagnostics={diagnostics} runDiagnostics={runDiagnostics} />}
       {view === "Hermes" && <ChatView chat={chat} input={chatInput} setInput={setChatInput} send={sendChat} />}
       {view === "Radar" && <RadarView data={radar} run={() => action(() => call("/api/v1/radar", { method: "POST", body: JSON.stringify(DEFAULT_RADAR) }), "Radar analisado.").then(setRadar)} />}
-      {view === "Fábrica" && <Factory topic={topic} setTopic={setTopic} submit={createProduct} products={products} action={action} /> }
+      {view === "Fábrica" && <Factory topic={topic} setTopic={setTopic} submit={createProduct} products={products} services={services} createService={createService} factoryStatus={factoryStatus} action={action} /> }
       {view === "Produtos" && <Products items={products} select={selectProduct} />}
       {view === "Jobs" && <Jobs jobs={jobs} products={products} action={action} />}
       {view === "Studio" && <Studio product={selected || products[0]} notify={setNotice} refresh={refresh} />}
@@ -175,20 +182,68 @@ function Home({ dashboard, products, jobs, go, select, diagnostics, runDiagnosti
   </Page>;
 }
 function Metric({ label, value }) { return <article className="metric"><span>{label}</span><strong>{value}</strong><small>estado persistido</small></article>; }
-function Factory({ topic, setTopic, submit, products = [], action }) {
+function Factory({ topic, setTopic, submit, products = [], services = [], createService, factoryStatus, action }) {
   const [coverProductId, setCoverProductId] = useState("");
+  const [serviceTitle, setServiceTitle] = useState("");
+  const [serviceBriefing, setServiceBriefing] = useState("");
+  const [serviceHours, setServiceHours] = useState("");
+  const [serviceValue, setServiceValue] = useState("");
+  const [serviceCost, setServiceCost] = useState("");
+  const aiAllowed = factoryStatus?.ai_generation_allowed_by_budget === true;
   const coverProduct = products.find(item => item.id === coverProductId) || products.find(item => item.metadata?.content_data && !item.metadata?.artifact_paths?.cover);
   const coverUrl = coverProduct?.metadata?.artifacts?.cover || coverProduct?.metadata?.cover_url;
   const hasCoverPath = Boolean(coverProduct?.metadata?.artifact_paths?.cover?.path);
-  const generateCover = () => coverProduct && action(() => call(`/api/v1/products/${coverProduct.id}/cover${hasCoverPath ? "?force=true" : ""}`, { method: "POST" }), "Agente de Capas: arquivo gerado, validado e salvo no armazenamento.");
-  return <Page title="Fábrica" sub="Produção editorial, capas e validação comercial com orçamento zero.">
-    <form className="factory-form" onSubmit={submit}><label>Tema do produto<textarea value={topic} onChange={e => setTopic(e.target.value)} minLength="3" required placeholder="Ex.: guia de marketing digital para MEIs" /></label><div className="form-footer"><span>Conteúdo → revisão → capa → PDF/DOCX → auditoria</span><Button primary type="submit">Iniciar produção ↗</Button></div></form>
-    <div className="pipeline">{["IDEIA", "ESTRATÉGIA", "CONTEÚDO", "REVISÃO", "CAPA", "PDF/DOCX", "AUDITORIA"].map((x, i) => <span key={x}>{i ? "→ " : ""}{x}</span>)}</div>
-    <section className="panel" style={{ marginTop: 20 }}><span className="kicker">AGENTE DE CAPAS · GRATUITO</span><h3>Gerar e validar capa do ebook</h3><p>Usa somente os provedores gratuitos configurados (OVHcloud ou AI Horde). A capa é salva no Supabase Storage e validada como PNG vertical de 1200×1800 ou superior.</p>
-      <label>Selecionar ebook<select value={coverProduct?.id || coverProductId} onChange={e => setCoverProductId(e.target.value)}><option value="">Escolha um ebook com conteúdo</option>{products.filter(p => p.metadata?.content_data).map(p => <option key={p.id} value={p.id}>{p.title || p.topic}{p.metadata?.artifact_paths?.cover?.path ? " · já tem capa" : " · sem capa"}</option>)}</select></label>
-      <div className="form-footer"><span>{coverProduct ? (hasCoverPath ? "Capa registrada — pode regenerar" : "Capa pendente") : "Nenhum ebook com conteúdo disponível"}</span><Button primary onClick={generateCover} disabled={!coverProduct}> {hasCoverPath ? "Regenerar capa" : "Gerar capa"} ↗</Button><Button onClick={() => coverProduct && action(() => call(`/api/v1/products/${coverProduct.id}/rebuild-existing`, { method: "POST" }), "Rebuild do ebook enfileirado sem geração de texto paga.")} disabled={!coverProduct || (coverProduct.metadata?.content_data?.illustrations || []).length < 8}>Reconstruir PDF/DOCX</Button></div>
-      {coverUrl && <img src={coverUrl} alt={`Capa de ${coverProduct?.title || coverProduct?.topic}`} style={{ display: "block", width: "min(220px, 100%)", marginTop: 16, borderRadius: 8 }} />}
-    </section></Page>;
+  const generateCover = () => coverProduct && aiAllowed && action(() => call("/api/v1/products/" + coverProduct.id + "/cover" + (hasCoverPath ? "?force=true" : ""), { method: "POST" }), "Capa gerada, validada e salva.");
+  const rebuild = () => coverProduct && aiAllowed && action(() => call("/api/v1/products/" + coverProduct.id + "/rebuild-existing", { method: "POST" }), "Reconstrução enfileirada; o conteúdo existente será validado antes.");
+  const saveService = async (event) => {
+    event.preventDefault();
+    if (!serviceTitle.trim()) return;
+    const result = await createService({
+      title: serviceTitle.trim(),
+      briefing: serviceBriefing.trim(),
+      estimated_hours: serviceHours || null,
+      estimated_value: serviceValue || null,
+      estimated_cost: serviceCost || null
+    });
+    if (result) {
+      setServiceTitle(""); setServiceBriefing(""); setServiceHours(""); setServiceValue(""); setServiceCost("");
+    }
+  };
+  return <Page title="Fábrica de Produtos e Serviços" sub="Rascunhos operacionais sem IA; geração automática e publicação continuam protegidas por orçamento e aprovação.">
+    <div className="metric-grid">
+      <Metric label="Produtos cadastrados" value={products.length} />
+      <Metric label="Serviços cadastrados" value={services.length} />
+      <Metric label="Modo sem IA" value="ATIVO" />
+      <Metric label="Geração por IA" value={aiAllowed ? "ORÇAMENTO OK" : "BLOQUEADA"} />
+    </div>
+    {!aiAllowed && <div className="notice" role="status">Orçamento de IA zerado ou indisponível. A fábrica permite cadastrar e organizar rascunhos, mas não vai chamar modelos, gerar capas por IA ou iniciar produção automática.</div>}
+    <form className="factory-form" onSubmit={submit}>
+      <label>Tema / ideia do produto<textarea value={topic} onChange={e => setTopic(e.target.value)} minLength="3" required placeholder="Ex.: guia prático de gestão de estoque para pequenos negócios" /></label>
+      <div className="form-footer"><span>Cadastro de briefing · sem job automático · sem IA</span><Button primary type="submit">Salvar rascunho do produto ↗</Button></div>
+    </form>
+    <div className="pipeline">{["IDEIA", "BRIEFING", "REVISÃO", "CONTEÚDO", "CAPA", "PDF/DOCX", "AUDITORIA", "APROVAÇÃO"].map((x, i) => <span key={x}>{i ? "→ " : ""}{x}</span>)}</div>
+    <section className="panel" style={{ marginTop: 20 }}>
+      <span className="kicker">FÁBRICA DE SERVIÇOS · MODO SEM IA</span><h3>Cadastrar um serviço</h3>
+      <form className="factory-form" onSubmit={saveService}>
+        <label>Nome do serviço<input value={serviceTitle} onChange={e => setServiceTitle(e.target.value)} minLength="3" maxLength="180" required placeholder="Ex.: configuração de automação de atendimento" /></label>
+        <label>Escopo / briefing<textarea value={serviceBriefing} onChange={e => setServiceBriefing(e.target.value)} maxLength="4000" placeholder="Descreva entregáveis, limites, prazo e o que o cliente precisa fornecer." /></label>
+        <div className="form-grid">
+          <label>Horas estimadas<input type="number" min="0" step="0.5" value={serviceHours} onChange={e => setServiceHours(e.target.value)} placeholder="Ex.: 4" /></label>
+          <label>Valor estimado (R$)<input type="number" min="0" step="0.01" value={serviceValue} onChange={e => setServiceValue(e.target.value)} placeholder="Ex.: 250" /></label>
+          <label>Custo estimado (R$)<input type="number" min="0" step="0.01" value={serviceCost} onChange={e => setServiceCost(e.target.value)} placeholder="Ex.: 30" /></label>
+        </div>
+        <div className="form-footer"><span>Fica como candidato; não cria checkout nem publica.</span><Button primary type="submit" disabled={!serviceTitle.trim()}>Salvar serviço ↗</Button></div>
+      </form>
+      <div className="job-list">{services.length ? services.map(service => <article className="job" key={service.id}><div className="job-icon">◇</div><div className="job-main"><strong>{service.title}</strong><p>{service.briefing || "Sem briefing informado."}</p></div><span className="job-status">{service.status}</span>{service.estimated_value != null && <small>R$ {Number(service.estimated_value).toFixed(2)}</small>}</article>) : <Empty text="Nenhum serviço cadastrado." />}</div>
+    </section>
+    <section className="panel" style={{ marginTop: 20 }}>
+      <span className="kicker">AGENTE DE CAPAS</span><h3>Gerar e validar capa do e-book</h3>
+      <p>A geração por IA depende do orçamento aprovado. Com orçamento zero, esta ação fica bloqueada. Uma capa existente pode ser conferida no Studio.</p>
+      <label>Selecionar e-book<select value={coverProduct?.id || coverProductId} onChange={e => setCoverProductId(e.target.value)}><option value="">Escolha um e-book com conteúdo</option>{products.filter(p => p.metadata?.content_data).map(p => <option key={p.id} value={p.id}>{p.title || p.topic}{p.metadata?.artifact_paths?.cover?.path ? " · já tem capa" : " · sem capa"}</option>)}</select></label>
+      <div className="form-footer"><span>{coverProduct ? (hasCoverPath ? "Capa registrada" : "Capa pendente") : "Nenhum e-book com conteúdo disponível"}</span><Button primary onClick={generateCover} disabled={!coverProduct || !aiAllowed}>{hasCoverPath ? "Regenerar capa" : "Gerar capa"} ↗</Button><Button onClick={rebuild} disabled={!coverProduct || !aiAllowed || (coverProduct?.metadata?.content_data?.illustrations || []).length < 8}>Reconstruir PDF/DOCX</Button></div>
+      {coverUrl && <img src={coverUrl} alt={"Capa de " + (coverProduct?.title || coverProduct?.topic)} style={{ display: "block", width: "min(220px, 100%)", marginTop: 16, borderRadius: 8 }} />}
+    </section>
+  </Page>;
 }
 function ProductCard({ p, onClick }) { const cover = p.metadata?.artifacts?.cover || p.metadata?.cover_url; return <article className="product-card detailed" onClick={onClick}><div className="cover-placeholder" style={{ position: "relative", overflow: "hidden", padding: 0 }}>{cover ? <img src={cover} alt={`Capa de ${p.title || p.topic}`} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "6px" }} /> : <span style={{ padding: 10 }}>H</span>}<small style={{ position: "absolute", bottom: 8, left: 8, padding: "3px 5px", borderRadius: 4, background: "rgba(8,12,24,.82)" }}>{p.status}</small></div><div className="product-info"><span className="tag">EBOOK</span><h4>{p.title || p.topic}</h4><p>{p.topic}</p><div className="product-meta"><span>stage: {p.current_stage}</span><span>{p.metadata?.quality_score ? `${p.metadata.quality_score}/100` : "quality —"}</span></div></div></article>; }
 function Products({ items, select }) { return <Page title="Produtos" sub="Catálogo persistido no Supabase."><div className="product-grid">{items.length ? items.map(p => <ProductCard key={p.id} p={p} onClick={() => select(p)} />) : <Empty text="Nenhum produto ainda." />}</div></Page>; }
