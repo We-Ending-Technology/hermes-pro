@@ -1,12 +1,14 @@
 import asyncio
 import logging
+import hmac
 from typing import Any
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from .ai_gateway.factory import build_ai_gateway
@@ -100,6 +102,27 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, version="0.5.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def require_private_api_key(request: Request, call_next):
+    # Browser UI remains passwordless. Only the Vercel server-side proxy holds this key.
+    public_paths = {
+        "/", "/health", "/ready", "/time",
+        "/api/v1/webhooks/hotmart",
+        "/api/v1/webhooks/kiwify",
+        "/api/v1/webhooks/kiwify/test",
+        "/api/v1/webhooks/shopify",
+    }
+    if request.method == "OPTIONS" or request.url.path in public_paths:
+        return await call_next(request)
+    expected = settings.hermes_api_key or ""
+    supplied = request.headers.get("X-Hermes-API-Key", "")
+    if not expected:
+        return JSONResponse({"detail": "Private API access is not configured."}, status_code=503)
+    if not hmac.compare_digest(supplied, expected):
+        return JSONResponse({"detail": "Acesso privado: chave inválida ou ausente."}, status_code=401)
+    return await call_next(request)
 
 
 app.add_middleware(
