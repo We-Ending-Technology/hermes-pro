@@ -13,9 +13,9 @@ from urllib.parse import parse_qs
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .core.config import get_settings
-from .db.supabase import SupabaseREST, SupabaseError
-from .services.storage import SupabaseStorage, StorageError
+from ..core.config import get_settings
+from ..db.supabase import SupabaseREST, SupabaseError
+from .storage import SupabaseStorage, StorageError
 
 settings = get_settings()
 db = SupabaseREST(settings)
