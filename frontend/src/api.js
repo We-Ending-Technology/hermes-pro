@@ -1,52 +1,51 @@
 const DIRECT_API = import.meta.env?.VITE_API_URL || "https://hermes-pro-api-commercial.onrender.com";
 const PROXY_API = "";
 
-// The private API key exists only in this page's JavaScript memory.
-let adminToken = "";
+// A short-lived HttpOnly server session authenticates private API requests.
+let sessionActive = false;
 let warmupPromise = null;
 export function warmApi() {
-  if (!warmupPromise) warmupPromise = fetch(DIRECT_API + "/health", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { warmupPromise = null; });
+  if (!warmupPromise) warmupPromise = fetch(DIRECT_API + "/health", { cache: "no-store", credentials: "include" }).then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { warmupPromise = null; });
   return warmupPromise;
 }
 
 export function setAdminToken(value) {
-  adminToken = String(value || "").trim();
+  sessionActive = Boolean(value);
 }
 
 export function clearAdminToken() {
-  adminToken = "";
+  sessionActive = false;
 }
 
 export function hasAdminToken() {
-  return Boolean(adminToken);
-}
-
-function getAdminToken() {
-  return adminToken;
+  return sessionActive;
 }
 
 async function request(base, path, options = {}) {
   const { timeoutMs = 15000, ...fetchOptions } = options;
   const headers = { ...(fetchOptions.headers || {}) };
-  const needsAdminToken = path.startsWith("/api/v1/")
-    && path !== "/api/v1/webhooks/hotmart";
+  const isPrivateRoute = path.startsWith("/api/v1/")
+    && path !== "/api/v1/auth/login"
+    && path !== "/api/v1/auth/logout";
   if (fetchOptions.body !== undefined && fetchOptions.body !== null && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
-  if (needsAdminToken) {
-    const token = getAdminToken();
-    if (!token) throw new Error("Acesso privado não informado. Digite a chave configurada em HERMES_API_KEY no Render.");
-    headers["X-Hermes-API-Key"] = token;
-  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(base + path, { ...fetchOptions, headers, signal: controller.signal });
+    const response = await fetch(base + path, {
+      ...fetchOptions,
+      headers,
+      credentials: "include",
+      signal: controller.signal,
+    });
     const text = await response.text();
     let body = {};
     try { body = text ? JSON.parse(text) : {}; } catch { body = { detail: text }; }
-    if (response.status === 401 && needsAdminToken) {
+    if (response.status === 401 && isPrivateRoute) {
       clearAdminToken();
-      throw new Error("A chave de acesso foi rejeitada. Confira HERMES_API_KEY no Render e tente novamente.");
+      const error = new Error(body.detail || "Sua sessão expirou. Entre novamente no Hermes.");
+      error.status = 401;
+      throw error;
     }
     if (!response.ok) {
       const error = new Error(body.detail || ("HTTP " + response.status));
