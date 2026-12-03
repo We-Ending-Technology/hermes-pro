@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hmac
 import json
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request
@@ -367,6 +368,7 @@ async def kiwify_webhook(request: Request) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    event_duplicate = False
     try:
         payment_event = await store.append_event(
             "kiwify",
@@ -378,9 +380,14 @@ async def kiwify_webhook(request: Request) -> dict[str, Any]:
         )
     except SupabaseError as exc:
         message = str(exc).lower()
-        if "duplicate" in message or "unique" in message or "23505" in message:
-            return {"ok": True, "duplicate": True, "event": event["event_type"]}
-        raise HTTPException(status_code=503, detail="could not persist Kiwify event; webhook may be retried") from exc
+        if "duplicate" not in message and "unique" not in message and "23505" not in message:
+            raise HTTPException(status_code=503, detail="could not persist Kiwify event; webhook may be retried") from exc
+        event_duplicate = True
+        existing_events = await db.select(
+            "hermes_sales_events",
+            params={"select": "*", "provider": "eq.kiwify", "external_id": f"eq.{event['external_id']}", "limit": "1"},
+        )
+        payment_event = existing_events[0] if existing_events else None
 
     service_order = None
     try:
@@ -399,7 +406,7 @@ async def kiwify_webhook(request: Request) -> dict[str, Any]:
 
     return {
         "ok": True,
-        "duplicate": False,
+        "duplicate": event_duplicate,
         "event": event["event_type"],
         "service_order": (
             {"created": service_order.get("created"), "duplicate": service_order.get("duplicate", False),
