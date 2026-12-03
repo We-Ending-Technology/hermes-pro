@@ -1,5 +1,5 @@
 const DIRECT_API = import.meta.env.VITE_API_URL || "https://hermes-pro-api-commercial.onrender.com";
-const PROXY_API = import.meta.env.VITE_API_PROXY || (import.meta.env.PROD ? "/api/hermes?path=" : "");
+const PROXY_API = import.meta.env.VITE_API_PROXY || "";
 
 async function request(base, path, options = {}) {
   let route = String(path || "");
@@ -26,10 +26,10 @@ async function request(base, path, options = {}) {
 }
 
 function apiCandidates() {
-  // Production traffic stays same-origin through the Vercel server-side proxy.
-  // Never fall back to the public Render API when the private proxy is configured.
+  // This isolated preview uses the current public Render API to validate UI behavior.
+  // Production must use the server-side private proxy before promotion.
   if (PROXY_API) return [{ label: "Proxy privado", base: PROXY_API }];
-  return [{ label: "Render API (local development)", base: DIRECT_API }];
+  return [{ label: "API principal (Render)", base: DIRECT_API }];
 }
 
 export async function call(path, options = {}) {
