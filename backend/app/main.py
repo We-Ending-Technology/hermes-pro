@@ -36,7 +36,7 @@ from .services.sales import SalesService
 from .services.storage import SupabaseStorage
 from .services.ebook_validation import validate_ebook
 from .api_covers import router as covers_router
-from .services.ebook_delivery import router as ebook_delivery_router
+from .services.ebook_delivery import router as ebook_delivery_router, set_kiwify_webhook_ready
 
 logger = logging.getLogger("hermes.api")
 settings = get_settings()
@@ -86,15 +86,24 @@ async def lifespan(app: FastAPI):
         try:
             webhook_setup = await kiwify_api_client.ensure_sales_webhook(callback_url)
             webhook = webhook_setup.get("webhook") or {}
+            triggers = set(webhook.get("triggers") or [])
+            required_triggers = {"compra_aprovada", "compra_reembolsada", "chargeback"}
+            ready = required_triggers.issubset(triggers)
+            set_kiwify_webhook_ready(ready)
             logger.info(
-                "Kiwify sales webhook verified created=%s id=%s triggers=%s",
+                "Kiwify sales webhook verified created=%s id=%s delivery_ready=%s triggers=%s",
                 webhook_setup.get("created"),
                 webhook.get("id"),
-                webhook.get("triggers") or [],
+                ready,
+                sorted(triggers),
             )
+            if not ready:
+                logger.error("Kiwify webhook is missing approval/refund/chargeback triggers; protected delivery remains closed")
         except Exception:
+            set_kiwify_webhook_ready(False)
             logger.exception("Kiwify sales webhook could not be verified or registered; delivery must remain unpublished")
     else:
+        set_kiwify_webhook_ready(False)
         logger.warning("Kiwify sales webhook not configured: API credentials or signing token missing")
 
     worker_task = None
