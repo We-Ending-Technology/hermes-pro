@@ -551,6 +551,115 @@ async def create_product(request: ProductCreateRequest):
     return await product_response(product)
 
 
+@app.post("/api/v1/factory/products/draft", response_model=ProductResponse, status_code=201)
+async def create_factory_product_draft(payload: dict[str, Any]):
+    """Persist a manual product brief without enqueueing AI work or spending credits."""
+    topic = str(payload.get("topic") or "").strip()
+    title = str(payload.get("title") or "").strip()
+    audience = str(payload.get("audience") or "").strip()
+    description = str(payload.get("description") or "").strip()
+    idempotency_key = str(payload.get("idempotency_key") or "").strip() or None
+    if not 3 <= len(topic) <= 240:
+        raise HTTPException(status_code=422, detail="topic must contain between 3 and 240 characters")
+    if len(title) > 180 or len(audience) > 240 or len(description) > 4000:
+        raise HTTPException(status_code=422, detail="draft fields exceed their maximum length")
+    if idempotency_key:
+        existing = await db.select(
+            "hermes_products",
+            params={"select": "*", "idempotency_key": f"eq.{idempotency_key}", "limit": "1"},
+        )
+        if existing:
+            return await product_response(existing[0])
+    now = datetime.now(timezone.utc).isoformat()
+    metadata = {
+        "factory": {
+            "mode": "manual_free_draft",
+            "ai_generation": "not_requested",
+            "market_validation": "not_validated",
+            "created_at": now,
+        },
+        "audience": audience or None,
+        "description": description or None,
+    }
+    row = await db.insert("hermes_products", {
+        "topic": topic,
+        "title": title or None,
+        "status": "draft",
+        "current_stage": "brief",
+        "metadata": metadata,
+        "idempotency_key": idempotency_key,
+        "created_at": now,
+        "updated_at": now,
+    })
+    return await product_response(row)
+
+
+@app.get("/api/v1/services")
+async def list_factory_services():
+    return await db.select("hermes_services", params={"select": "*", "order": "created_at.desc"})
+
+
+@app.post("/api/v1/factory/services/draft", status_code=201)
+async def create_factory_service_draft(payload: dict[str, Any]):
+    """Persist a service offer brief without AI calls, external integrations or publication."""
+    title = str(payload.get("title") or "").strip()
+    briefing = str(payload.get("briefing") or "").strip()
+    if not 3 <= len(title) <= 180:
+        raise HTTPException(status_code=422, detail="title must contain between 3 and 180 characters")
+    if len(briefing) > 4000:
+        raise HTTPException(status_code=422, detail="briefing must not exceed 4000 characters")
+
+    def optional_number(field: str, maximum: float = 1000000.0) -> float | None:
+        value = payload.get(field)
+        if value in (None, ""):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail=f"{field} must be a valid number")
+        if number < 0 or number > maximum:
+            raise HTTPException(status_code=422, detail=f"{field} must be between 0 and {maximum}")
+        return round(number, 2)
+
+    hours = optional_number("estimated_hours", 100000.0)
+    value = optional_number("estimated_value")
+    cost = optional_number("estimated_cost")
+    profit = round(value - cost, 2) if value is not None and cost is not None else None
+    now = datetime.now(timezone.utc).isoformat()
+    return await db.insert("hermes_services", {
+        "title": title,
+        "briefing": briefing or None,
+        "status": "candidate",
+        "estimated_hours": hours,
+        "estimated_value": value,
+        "estimated_cost": cost,
+        "estimated_profit": profit,
+        "metadata": {
+            "factory": {
+                "mode": "manual_free_draft",
+                "ai_generation": "not_requested",
+                "publication": "not_published",
+                "created_at": now,
+            }
+        },
+        "created_at": now,
+        "updated_at": now,
+    })
+
+
+@app.get("/api/v1/factory/status")
+async def factory_status():
+    budget = await get_ai_budget_status(store.db)
+    return {
+        "manual_product_drafts": True,
+        "manual_service_drafts": True,
+        "ai_generation_allowed_by_budget": budget["allowed"],
+        "ai_generation_block_reason": budget["reason"],
+        "ai_budget": budget,
+        "publication_requires_quality_gate_and_operator_approval": True,
+    }
+
+
 @app.post("/api/v1/radar/validate")
 async def radar_validate(payload: dict[str, Any]):
     niche = str(payload.get("niche") or "").strip()
