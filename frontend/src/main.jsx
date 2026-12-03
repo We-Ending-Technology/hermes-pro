@@ -33,7 +33,8 @@ function App() {
   const [chat, setChat] = useState([]);
   const [chatInput, setChatInput] = useState("");
   const [radar, setRadar] = useState(null);
-  const [sales, setSales] = useState(null);\n  const [serviceOrders, setServiceOrders] = useState([]);
+  const [sales, setSales] = useState(null);
+  const [serviceOrders, setServiceOrders] = useState([]);
   const [analytics, setAnalytics] = useState(null);
 
   const refresh = async () => {
@@ -116,7 +117,15 @@ function App() {
 
   const runDiagnostics = async () => setDiagnostics(await diagnose());
   const selectProduct = product => { setSelected(product); setView("Studio"); };
-  const loadSales = () => action(() => call("/api/v1/sales"), "Vendas atualizadas.").then(setSales);\n  const loadServiceOrders = async () => {\n    try { const result = await call("/api/v1/service-orders"); setServiceOrders(Array.isArray(result?.items) ? result.items : []); setNotice(""); }\n    catch (error) { setNotice("Pedidos indisponíveis: " + error.message); }\n  };\n  const transitionServiceOrder = async (orderId, payload) => {\n    try { await call(`/api/v1/service-orders/${orderId}/transition`, { method: "POST", body: JSON.stringify(payload) }); setNotice("Etapa do pedido registrada."); await loadServiceOrders(); }\n    catch (error) { setNotice("Etapa não avançada: " + error.message); }\n  };
+  const loadSales = () => action(() => call("/api/v1/sales"), "Vendas atualizadas.").then(setSales);
+  const loadServiceOrders = async () => {
+    try { const result = await call("/api/v1/service-orders"); setServiceOrders(Array.isArray(result?.items) ? result.items : []); setNotice(""); }
+    catch (error) { setNotice("Pedidos indisponíveis: " + error.message); }
+  };
+  const transitionServiceOrder = async (orderId, payload) => {
+    try { await call(`/api/v1/service-orders/${orderId}/transition`, { method: "POST", body: JSON.stringify(payload) }); setNotice("Etapa do pedido registrada."); await loadServiceOrders(); }
+    catch (error) { setNotice("Etapa não avançada: " + error.message); }
+  };
   const loadAnalytics = () => action(() => call("/api/v1/analytics"), "Analytics atualizado.").then(setAnalytics);
 
   if (apiAccess === "checking") return <div className="shell"><main className="main"><section className="page"><div className="panel">Verificando acesso privado…</div></section></main></div>;
@@ -141,7 +150,8 @@ function App() {
       {view === "Jobs" && <Jobs jobs={jobs} products={products} action={action} />}
       {view === "Studio" && <Studio product={selected || products[0]} notify={setNotice} refresh={refresh} />}
       {view === "Publicação" && <Publish product={selected || products[0]} integrations={integrations} refresh={refresh} notify={setNotice} />}
-      {view === "Vendas" && <SalesView data={sales} load={loadSales} />}\n      {view === "Pedidos" && <ServiceOrdersView orders={serviceOrders} load={loadServiceOrders} transition={transitionServiceOrder} />}
+      {view === "Vendas" && <SalesView data={sales} load={loadSales} />}
+      {view === "Pedidos" && <ServiceOrdersView orders={serviceOrders} load={loadServiceOrders} transition={transitionServiceOrder} />}
       {view === "Analytics" && <AnalyticsView data={analytics} load={loadAnalytics} />}
       {view === "Experimentos" && <Experiments products={products} radar={radar} />}
       {view === "Low-Ticket" && <LowTicketFactory />}
