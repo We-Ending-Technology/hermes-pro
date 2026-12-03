@@ -229,6 +229,39 @@ async def readiness():
 
 
 
+
+@app.get("/api/v1/ops/queue-reconcile")
+async def reconcile_paused_queue_entries():
+    """Remove only Redis processing entries whose durable job is explicitly paused or terminal."""
+    keys = {
+        "processing": "hermes:jobs:processing",
+        "agent_processing": "hermes:jobs:agent_processing",
+    }
+    removed = []
+    for label, redis_key in keys.items():
+        raw_items = await queue.redis.lrange(redis_key, 0, -1)
+        for raw in raw_items:
+            try:
+                item = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            job_id = item.get("job_id") if isinstance(item, dict) else None
+            if not job_id:
+                continue
+            durable = await store.get_job(str(job_id))
+            status = durable.get("status") if durable else "missing"
+            if status not in {"paused", "failed", "completed", "cancelled"}:
+                continue
+            removed_count = await queue.redis.lrem(redis_key, 0, raw)
+            if removed_count:
+                removed.append({
+                    "queue": label,
+                    "job_id": str(job_id),
+                    "durable_status": status,
+                    "removed_entries": int(removed_count),
+                })
+    return {"removed": removed, "depths_after": await queue.depths()}
+
 @app.get("/api/v1/ops/queue-inspection")
 async def inspect_queue_state():
     """Read-only inspection of Redis processing/dead-letter entries and durable job state."""
