@@ -60,9 +60,6 @@ class Settings(BaseSettings):
     hermes_public_api_url: str = Field(default="https://hermes-pro-api-commercial.onrender.com", validation_alias="HERMES_PUBLIC_API_URL")
     telegram_bot_token: str | None = Field(default=None, validation_alias="TELEGRAM_BOT_TOKEN")
     telegram_chat_id: str | None = Field(default=None, validation_alias="TELEGRAM_CHAT_ID")
-    hermes_api_key: str | None = Field(default=None, validation_alias="HERMES_API_KEY")
-    hermes_admin_password: str | None = Field(default=None, validation_alias="HERMES_ADMIN_PASSWORD")
-    hermes_session_secret: str | None = Field(default=None, validation_alias="HERMES_SESSION_SECRET")
 
     @field_validator("autonomy_interval_seconds")
     @classmethod
