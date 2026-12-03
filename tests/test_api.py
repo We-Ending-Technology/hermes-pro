@@ -7,8 +7,6 @@ from backend.app import main as main_module
 
 @pytest.fixture(autouse=True)
 def configure_test_ai_budget(monkeypatch):
-    monkeypatch.setattr(settings, "hermes_admin_password", "test-admin-password")
-    monkeypatch.setattr(settings, "hermes_session_secret", "test-session-secret")
 
     async def allow_test_budget():
         return {
@@ -29,7 +27,6 @@ def test_health() -> None:
 
 def test_diagnostic_agent() -> None:
     with TestClient(app, base_url="https://testserver") as client:
-        client.post("/api/v1/auth/login", json={"password": "test-admin-password"})
         response = client.post(
             "/api/v1/agents/run",
             json={"agent": "diagnostic", "input": {"prompt": "hello"}},
@@ -42,7 +39,6 @@ def test_diagnostic_agent() -> None:
 
 def test_unknown_agent() -> None:
     with TestClient(app, base_url="https://testserver") as client:
-        client.post("/api/v1/auth/login", json={"password": "test-admin-password"})
         response = client.post(
             "/api/v1/agents/run",
             json={"agent": "unknown", "input": {}},
@@ -72,7 +68,6 @@ def test_kiwify_webhook_requires_official_hmac_signature(monkeypatch):
     signature = hmac.new(b"kiwify-token-de-teste", raw, hashlib.sha1).hexdigest()
 
     with TestClient(app, base_url="https://testserver") as client:
-        client.post("/api/v1/auth/login", json={"password": "test-admin-password"})
         response = client.post("/api/v1/webhooks/kiwify?signature=" + signature, content=raw, headers={"Content-Type": "application/json"})
         invalid = client.post("/api/v1/webhooks/kiwify?signature=" + "0" * 40, content=raw, headers={"Content-Type": "application/json"})
 
@@ -121,7 +116,6 @@ def test_manual_factory_request_creates_product_without_fabricating_market_valid
     monkeypatch.setattr(main_module.queue, "enqueue", enqueue)
 
     with TestClient(app, base_url="https://testserver") as client:
-        client.post("/api/v1/auth/login", json={"password": "test-admin-password"})
         response = client.post(
             "/api/v1/products",
             json={
@@ -149,7 +143,6 @@ def test_automatic_factory_request_still_requires_positive_market_signal(monkeyp
     monkeypatch.setattr(main_module.store, "create_product_and_job", create)
 
     with TestClient(app, base_url="https://testserver") as client:
-        client.post("/api/v1/auth/login", json={"password": "test-admin-password"})
         response = client.post(
             "/api/v1/products",
             json={"topic": "nicho sem evidência positiva"},
@@ -192,7 +185,6 @@ def test_shopify_webhook_verifies_signature_and_store_before_recording(monkeypat
     }
 
     with TestClient(app, base_url="https://testserver") as client:
-        client.post("/api/v1/auth/login", json={"password": "test-admin-password"})
         response = client.post("/api/v1/webhooks/shopify", content=raw, headers=headers)
         invalid_signature = client.post(
             "/api/v1/webhooks/shopify",
@@ -222,7 +214,6 @@ def test_shopify_webhook_is_public_but_requires_configuration(monkeypatch):
     monkeypatch.setattr(api_commercial.settings, "shopify_webhook_secret", None)
     monkeypatch.setattr(api_commercial.settings, "shopify_store_domain", None)
     with TestClient(app, base_url="https://testserver") as client:
-        client.post("/api/v1/auth/login", json={"password": "test-admin-password"})
         response = client.post(
             "/api/v1/webhooks/shopify",
             content=b"{}",
