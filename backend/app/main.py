@@ -18,7 +18,7 @@ from .agents.registry import AgentRegistry
 from .agents.orchestrator import SPECIALISTS
 from .agents.specialist import ChiefAgent, SpecialistAgent
 from .api_commercial import router as commercial_router
-from .api_kiwify import router as kiwify_api_router
+from .api_kiwify import router as kiwify_api_router, client as kiwify_api_client
 from .core.config import get_settings
 from .db.supabase import SupabaseREST, SupabaseError
 from .queue import JobQueue
@@ -36,7 +36,7 @@ from .services.sales import SalesService
 from .services.storage import SupabaseStorage
 from .services.ebook_validation import validate_ebook
 from .api_covers import router as covers_router
-from .services.ebook_delivery import router as ebook_delivery_router
+from .services.ebook_delivery import router as ebook_delivery_router, set_kiwify_webhook_ready
 
 logger = logging.getLogger("hermes.api")
 settings = get_settings()
@@ -77,6 +77,34 @@ async def lifespan(app: FastAPI):
     registry.register(ChiefAgent(settings))
     for agent_name, instructions in SPECIALISTS:
         registry.register(SpecialistAgent(agent_name, instructions, ai_gateway))
+
+    # Ensure the signed Kiwify sales webhook is registered before buyers are
+    # redirected to the protected delivery page. ensure_sales_webhook checks
+    # for the existing callback first, so restarts do not create duplicates.
+    callback_url = f"{str(settings.hermes_public_api_url or '').rstrip('/')}/api/v1/webhooks/kiwify"
+    if kiwify_api_client.configured and kiwify_api_client.webhook_token and callback_url.startswith("https://"):
+        try:
+            webhook_setup = await kiwify_api_client.ensure_sales_webhook(callback_url)
+            webhook = webhook_setup.get("webhook") or {}
+            triggers = set(webhook.get("triggers") or [])
+            required_triggers = {"compra_aprovada", "compra_reembolsada", "chargeback"}
+            ready = required_triggers.issubset(triggers)
+            set_kiwify_webhook_ready(ready)
+            logger.info(
+                "Kiwify sales webhook verified created=%s id=%s delivery_ready=%s triggers=%s",
+                webhook_setup.get("created"),
+                webhook.get("id"),
+                ready,
+                sorted(triggers),
+            )
+            if not ready:
+                logger.error("Kiwify webhook is missing approval/refund/chargeback triggers; protected delivery remains closed")
+        except Exception:
+            set_kiwify_webhook_ready(False)
+            logger.exception("Kiwify sales webhook could not be verified or registered; delivery must remain unpublished")
+    else:
+        set_kiwify_webhook_ready(False)
+        logger.warning("Kiwify sales webhook not configured: API credentials or signing token missing")
 
     worker_task = None
     sentinel_task = None
