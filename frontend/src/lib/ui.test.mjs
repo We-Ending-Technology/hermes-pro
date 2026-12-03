@@ -24,7 +24,7 @@ test("status tone maps known states to stable UI semantics", () => {
 });
 
 
-test("private API access token is memory-only and can be cleared", async () => {
+test("private session state is cleared on logout", async () => {
   const { setAdminToken, clearAdminToken, hasAdminToken } = await import("../api.js");
   clearAdminToken();
   assert.equal(hasAdminToken(), false);
@@ -38,5 +38,7 @@ test("frontend authentication never opens a blocking browser prompt", () => {
   const api = readFileSync(new URL("../api.js", import.meta.url), "utf8");
   const app = readFileSync(new URL("../main.jsx", import.meta.url), "utf8");
   assert.equal((api + app).includes("window.prompt("), false);
-  assert.match(api, /X-Hermes-API-Key/);
+  assert.match(api, /credentials: "include"/);
+  assert.match(app, /\/api\/v1\/auth\/login/);
+  assert.doesNotMatch(api, /X-Hermes-API-Key|HERMES_API_KEY/);
 });
