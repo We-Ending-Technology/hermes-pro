@@ -1,47 +1,24 @@
 from fastapi.testclient import TestClient
 
-from backend.app.main import app, settings
+from backend.app.main import app
 
 
-def test_private_api_rejects_missing_session(monkeypatch):
-    monkeypatch.setattr(settings, "hermes_admin_password", "test-admin-password")
-    monkeypatch.setattr(settings, "hermes_session_secret", "test-session-secret")
+def test_command_center_api_is_available_without_login():
     with TestClient(app, base_url="https://testserver") as client:
-        response = client.get("/api/v1/auth/verify")
-    assert response.status_code == 401
+        response = client.get("/api/v1/agents")
+    assert response.status_code == 200
+    assert "agents" in response.json()
 
 
-def test_private_api_accepts_password_login_and_session(monkeypatch):
-    monkeypatch.setattr(settings, "hermes_admin_password", "test-admin-password")
-    monkeypatch.setattr(settings, "hermes_session_secret", "test-session-secret")
+def test_password_login_routes_are_not_registered():
     with TestClient(app, base_url="https://testserver") as client:
-        login = client.post("/api/v1/auth/login", json={"password": "test-admin-password"})
+        login = client.post("/api/v1/auth/login", json={"password": "not-used"})
         verify = client.get("/api/v1/auth/verify")
-    assert login.status_code == 200
-    assert login.json()["authenticated"] is True
-    assert verify.status_code == 200
-    assert verify.json() == {"authenticated": True}
+    assert login.status_code == 404
+    assert verify.status_code == 404
 
 
-def test_private_api_rejects_wrong_password(monkeypatch):
-    monkeypatch.setattr(settings, "hermes_admin_password", "test-admin-password")
-    monkeypatch.setattr(settings, "hermes_session_secret", "test-session-secret")
-    with TestClient(app, base_url="https://testserver") as client:
-        response = client.post("/api/v1/auth/login", json={"password": "wrong-password"})
-    assert response.status_code == 401
-
-
-def test_private_api_fails_closed_without_session_configuration(monkeypatch):
-    monkeypatch.setattr(settings, "hermes_admin_password", None)
-    monkeypatch.setattr(settings, "hermes_session_secret", None)
-    with TestClient(app, base_url="https://testserver") as client:
-        response = client.get("/api/v1/auth/verify")
-    assert response.status_code == 503
-
-
-def test_liveness_endpoint_remains_public(monkeypatch):
-    monkeypatch.setattr(settings, "hermes_admin_password", "test-admin-password")
-    monkeypatch.setattr(settings, "hermes_session_secret", "test-session-secret")
+def test_health_remains_available_without_login():
     with TestClient(app, base_url="https://testserver") as client:
         response = client.get("/health")
     assert response.status_code == 200
