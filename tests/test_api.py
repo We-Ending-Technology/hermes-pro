@@ -59,6 +59,7 @@ def test_kiwify_webhook_requires_official_hmac_signature(monkeypatch):
     monkeypatch.setattr(api_commercial.settings, "kiwify_webhook_token", "kiwify-token-de-teste")
     append_event = AsyncMock()
     monkeypatch.setattr(api_commercial.store, "append_event", append_event)
+    monkeypatch.setattr(api_commercial, "_persist_paid_service_order", AsyncMock(return_value=None))
     payload = {
         "order_id": "9b1c2d3e-0000-4000-8000-000000000001",
         "order_status": "paid",
