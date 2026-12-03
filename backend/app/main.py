@@ -18,6 +18,7 @@ from .agents.orchestrator import SPECIALISTS
 from .agents.specialist import ChiefAgent, SpecialistAgent
 from .api_commercial import router as commercial_router
 from .api_kiwify import router as kiwify_api_router
+from .auth import is_valid_api_key
 from .core.config import get_settings
 from .db.supabase import SupabaseREST, SupabaseError
 from .queue import JobQueue
@@ -112,6 +113,43 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Only signed provider callbacks bypass the private operator key. Every other
+# /api/v1 route, including the frontend verification endpoint, is private.
+PUBLIC_WEBHOOK_PATHS = {
+    "/api/v1/webhooks/hotmart",
+    "/api/v1/webhooks/kiwify",
+    "/api/v1/webhooks/kiwify/test",
+    "/api/v1/webhooks/shopify",
+}
+
+
+@app.middleware("http")
+async def require_private_api_key(request: Request, call_next):
+    path = request.url.path
+    if request.method == "OPTIONS" or not path.startswith("/api/v1/") or path in PUBLIC_WEBHOOK_PATHS:
+        return await call_next(request)
+
+    expected = (settings.hermes_api_key or "").strip()
+    if not expected:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "HERMES_API_KEY não está configurada no backend; API privada bloqueada."},
+        )
+
+    supplied = request.headers.get("X-Hermes-API-Key", "").strip()
+    if not is_valid_api_key(supplied, expected):
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Chave Hermes ausente ou inválida."},
+        )
+    return await call_next(request)
+
+
+@app.get("/api/v1/auth/verify")
+async def verify_private_access():
+    return {"authenticated": True}
+
+
 app.include_router(commercial_router)
 app.include_router(kiwify_api_router)
 app.include_router(covers_router)
