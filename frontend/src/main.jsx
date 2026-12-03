@@ -425,44 +425,65 @@ function Agents() {
   const [runs, setRuns] = useState([]);
   const [prompt, setPrompt] = useState("");
   const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   const load = async () => {
     try {
       const [s, r] = await Promise.all([call("/api/v1/agents/status"), call("/api/v1/agents/runs")]);
-      setStatus(s); setRuns(r?.runs || []);
-    } catch (_) {}
+      setStatus(s);
+      setRuns(Array.isArray(r?.runs) ? r.runs : []);
+      setLoadError("");
+    } catch (error) {
+      setLoadError(error.message || "Não foi possível carregar o estado dos agentes.");
+    }
   };
 
-  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, []);
 
   const dispatch = async (e) => {
     e.preventDefault();
-    if (!prompt.trim()) return;
+    if (!prompt.trim() || !status?.dispatch_ready || sending) return;
     setSending(true);
+    setMessage("");
     try {
-      await call("/api/v1/agents/dispatch", { method: "POST", body: JSON.stringify({ agent: "Hermes Chefe", input: { prompt } }) });
+      const result = await call("/api/v1/agents/dispatch", { method: "POST", body: JSON.stringify({ agent: "Hermes Chefe", input: { prompt } }) });
       setPrompt("");
+      setMessage(result?.status === "queued"
+        ? "Missão registrada na fila. A execução ainda precisa ser confirmada pelo worker."
+        : "O backend não confirmou o enfileiramento da missão.");
       await load();
-    } finally { setSending(false); }
+    } catch (error) {
+      setMessage(error.message || "A missão não foi enviada.");
+    } finally {
+      setSending(false);
+    }
   };
 
-  return <Page title="Agentes" sub="Hermes Chefe coordena especialistas e executa tarefas em background.">
+  const dispatchReady = status?.dispatch_ready === true;
+  const budget = status?.ai_budget;
+  return <Page title="Agentes" sub="Estado real do orquestrador, dependências e execuções persistidas.">
+    {loadError && <div className="notice" role="alert">Falha ao consultar agentes: {loadError}</div>}
     <div className="metric-grid">
-      <Metric label="Chefe" value={status?.chief || "carregando"} />
-      <Metric label="Autonomia" value={status?.autonomy_enabled ? "ON" : "OFF"} />
-      <Metric label="Execuções" value={runs.length} />
-      <Metric label="Fila" value={runs.filter(r => ["pending","running"].includes(r.status)).length} />
+      <Metric label="Hermes Chefe" value={status?.chief || "carregando"} />
+      <Metric label="Despacho" value={dispatchReady ? "LIBERADO" : "BLOQUEADO"} />
+      <Metric label="Execuções registradas" value={runs.length} />
+      <Metric label="Fila registrada" value={runs.filter(r => ["pending","running","retrying","queued"].includes(r.status || r.job_status)).length} />
     </div>
+    {!dispatchReady && status && <div className="notice" role="status">
+      Execução por IA desativada. Motivo: {budget?.reason || status.chief || "dependências não confirmadas"}. O orçamento permanece protegido; esta tela não enviará tarefas enquanto o backend não liberar o despacho.
+    </div>}
     <div className="panel">
       <div className="section-heading"><div><K>EQUIPE</K><h3>Agentes especialistas</h3></div></div>
       <div className="product-row">{(status?.agents || []).map(a => <article className="metric" key={a.name}><span>{a.role}</span><strong>{a.name}</strong><small>{a.status}</small></article>)}</div>
     </div>
     <form className="factory-form" onSubmit={dispatch}>
-      <label>Nova missão autônoma<textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Ex.: investigar jobs falhos e me entregar a causa e a próxima ação." /></label>
-      <div className="form-footer"><span>Chefe → especialistas → Worker → Supabase</span><Button primary type="submit" disabled={sending}>{sending ? "Enviando…" : "Executar missão ↗"}</Button></div>
+      <label>Nova missão do Hermes Chefe<textarea value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Ex.: analisar os jobs com falha e apontar a causa provável." /></label>
+      <div className="form-footer"><span>O envio só é liberado após orçamento, fila e worker serem confirmados.</span><Button primary type="submit" disabled={!dispatchReady || sending || prompt.trim().length < 8}>{sending ? "Enviando…" : "Enviar missão ↗"}</Button></div>
+      {message && <p role="status">{message}</p>}
     </form>
-    <div className="panel"><div className="section-heading"><div><K>HISTÓRICO</K><h3>Execuções</h3></div></div>
-      {runs.length ? runs.slice(0,10).map(r => <article className="panel" key={r.id}><div className="list-row"><strong>{r.job_status || r.status}</strong><span>{r.instruction}</span><small>{r.agent} · {r.attempts ?? 0}/{r.max_attempts ?? 3}</small></div>{r.output?.output && <details><summary>Ver síntese do Chefe</summary><p>{r.output.output}</p><details><summary>Análises dos especialistas</summary>{Object.entries(r.output.specialists || {}).map(([name, finding]) => <p key={name}><b>{name}:</b> {finding}</p>)}</details></details>}{r.job_error && <p role="alert">{r.job_error}</p>}</article>) : <Empty text="Nenhuma execução de agente ainda." />}
+    <div className="panel"><div className="section-heading"><div><K>HISTÓRICO</K><h3>Execuções persistidas</h3></div></div>
+      {runs.length ? runs.slice(0,10).map(r => <article className="panel" key={r.id}><div className="list-row"><strong>{r.job_status || r.status}</strong><span>{r.instruction || r.input?.prompt || "Tarefa sem resumo"}</span><small>{r.agent || "Hermes Chefe"} · {r.attempts ?? 0}/{r.max_attempts ?? 3}</small></div>{r.output?.output && <details><summary>Ver síntese do Chefe</summary><p>{r.output.output}</p><details><summary>Análises dos especialistas</summary>{Object.entries(r.output.specialists || {}).map(([name, finding]) => <p key={name}><b>{name}:</b> {finding}</p>)}</details></details>}{r.job_error && <p role="alert">{r.job_error}</p>}</article>) : <Empty text={loadError ? "Histórico indisponível até restabelecer a API." : "Nenhuma execução de agente registrada."} />}
     </div>
   </Page>;
 }
