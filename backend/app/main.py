@@ -36,6 +36,7 @@ from .services.sales import SalesService
 from .services.storage import SupabaseStorage
 from .services.ebook_validation import validate_ebook
 from .api_covers import router as covers_router
+from .services.ebook_delivery import router as ebook_delivery_router
 
 logger = logging.getLogger("hermes.api")
 settings = get_settings()
@@ -115,7 +116,7 @@ async def require_private_api_key(request: Request, call_next):
         "/api/v1/webhooks/kiwify/test",
         "/api/v1/webhooks/shopify",
     }
-    if request.method == "OPTIONS" or request.url.path in public_paths:
+    if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/entrega/"):
         return await call_next(request)
     expected = settings.hermes_api_key or ""
     supplied = request.headers.get("X-Hermes-API-Key", "")
@@ -141,6 +142,7 @@ app.add_middleware(
 app.include_router(commercial_router)
 app.include_router(kiwify_api_router)
 app.include_router(covers_router)
+app.include_router(ebook_delivery_router)
 
 
 async def product_response(row: dict) -> ProductResponse:
