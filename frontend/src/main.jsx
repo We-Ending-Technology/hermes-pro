@@ -6,7 +6,7 @@ import "./diagnostics.css";
 import LowTicketFactory from "./views/LowTicketFactory.jsx";
 
 const NAV = [
-  ["⌂", "Início"], ["✦", "Hermes"], ["⌁", "Radar"], ["⚗", "Fábrica"], ["◈", "Produtos"],
+  ["⌂", "Início"], ["✦", "Hermes"], ["⌁", "Radar"], ["⚗", "Fábrica"], ["◈", "Produtos"], ["▣", "Pedidos"],
   ["▣", "Studio"], ["↗", "Publicação"], ["$", "Vendas"], ["◌", "Analytics"], ["◇", "Experimentos"], ["$", "Low-Ticket"],
   ["◎", "Agentes"], ["⟳", "Automação"], ["⌘", "Integrações"], ["≡", "Logs"], ["?", "Guias"], ["▤", "Jobs"]
 ];
@@ -33,7 +33,7 @@ function App() {
   const [chat, setChat] = useState([]);
   const [chatInput, setChatInput] = useState("");
   const [radar, setRadar] = useState(null);
-  const [sales, setSales] = useState(null);
+  const [sales, setSales] = useState(null);\n  const [serviceOrders, setServiceOrders] = useState([]);
   const [analytics, setAnalytics] = useState(null);
 
   const refresh = async () => {
@@ -116,7 +116,7 @@ function App() {
 
   const runDiagnostics = async () => setDiagnostics(await diagnose());
   const selectProduct = product => { setSelected(product); setView("Studio"); };
-  const loadSales = () => action(() => call("/api/v1/sales"), "Vendas atualizadas.").then(setSales);
+  const loadSales = () => action(() => call("/api/v1/sales"), "Vendas atualizadas.").then(setSales);\n  const loadServiceOrders = async () => {\n    try { const result = await call("/api/v1/service-orders"); setServiceOrders(Array.isArray(result?.items) ? result.items : []); setNotice(""); }\n    catch (error) { setNotice("Pedidos indisponíveis: " + error.message); }\n  };\n  const transitionServiceOrder = async (orderId, payload) => {\n    try { await call(`/api/v1/service-orders/${orderId}/transition`, { method: "POST", body: JSON.stringify(payload) }); setNotice("Etapa do pedido registrada."); await loadServiceOrders(); }\n    catch (error) { setNotice("Etapa não avançada: " + error.message); }\n  };
   const loadAnalytics = () => action(() => call("/api/v1/analytics"), "Analytics atualizado.").then(setAnalytics);
 
   if (apiAccess === "checking") return <div className="shell"><main className="main"><section className="page"><div className="panel">Verificando acesso privado…</div></section></main></div>;
@@ -141,7 +141,7 @@ function App() {
       {view === "Jobs" && <Jobs jobs={jobs} products={products} action={action} />}
       {view === "Studio" && <Studio product={selected || products[0]} notify={setNotice} refresh={refresh} />}
       {view === "Publicação" && <Publish product={selected || products[0]} integrations={integrations} refresh={refresh} notify={setNotice} />}
-      {view === "Vendas" && <SalesView data={sales} load={loadSales} />}
+      {view === "Vendas" && <SalesView data={sales} load={loadSales} />}\n      {view === "Pedidos" && <ServiceOrdersView orders={serviceOrders} load={loadServiceOrders} transition={transitionServiceOrder} />}
       {view === "Analytics" && <AnalyticsView data={analytics} load={loadAnalytics} />}
       {view === "Experimentos" && <Experiments products={products} radar={radar} />}
       {view === "Low-Ticket" && <LowTicketFactory />}
@@ -370,6 +370,33 @@ function SalesView({ data, load }) {
       </div>
     </> : <Empty text="Clique em atualizar para consultar as vendas reais." />}
   </Page>;
+}
+function ServiceOrdersView({ orders, load, transition }) {
+  return <Page title="Pedidos" sub="Pedidos de serviços criados somente após pagamento aprovado e assinatura válida da Kiwify.">
+    <div className="form-footer"><span>Fluxo: pagamento → briefing → execução → validação → entrega registrada.</span><Button primary onClick={load}>Atualizar pedidos</Button></div>
+    {orders.length ? orders.map(order => <ServiceOrderCard key={order.id} order={order} transition={transition} />) : <Empty text="Nenhum pedido de serviço pago foi registrado. Atualize para consultar o banco." />}
+  </Page>;
+}
+function ServiceOrderCard({ order, transition }) {
+  const [briefing, setBriefing] = useState(order.briefing || "");
+  const [executionNotes, setExecutionNotes] = useState(order.execution_notes || "");
+  const [deliverableUrl, setDeliverableUrl] = useState(order.deliverable?.url || "");
+  const [validationPassed, setValidationPassed] = useState(false);
+  const [deliveryReference, setDeliveryReference] = useState("");
+  const title = order.hermes_services?.title || "Serviço";
+  const money = order.amount == null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: order.currency || "BRL" }).format(Number(order.amount));
+  return <article className="panel" style={{ marginTop: 14 }}>
+    <div className="list-row"><div><strong>{title}</strong><small>Pedido {order.external_order_id} · {money}</small></div><span className="status-pill">{order.status}</span></div>
+    <p><small>Pagamento confirmado via {order.provider} · {new Date(order.created_at).toLocaleString("pt-BR")}</small></p>
+    {order.customer_email && <p><small>Contato do comprador: {order.customer_email}</small></p>}
+    {order.status === "awaiting_brief" && <div className="factory-form"><label>Briefing recebido do cliente<textarea value={briefing} onChange={e => setBriefing(e.target.value)} placeholder="Descreva o objetivo, os arquivos recebidos e os requisitos combinados." /></label><Button primary disabled={briefing.trim().length < 20} onClick={() => transition(order.id, { status: "ready_for_execution", briefing })}>Validar briefing</Button></div>}
+    {order.status === "ready_for_execution" && <Button primary onClick={() => transition(order.id, { status: "in_progress" })}>Iniciar execução</Button>}
+    {order.status === "in_progress" && <div className="factory-form"><label>Registro da execução<textarea value={executionNotes} onChange={e => setExecutionNotes(e.target.value)} placeholder="Registre o que foi feito e quais verificações foram executadas." /></label><Button primary disabled={executionNotes.trim().length < 20} onClick={() => transition(order.id, { status: "validation_required", execution_notes: executionNotes })}>Enviar para validação</Button></div>}
+    {order.status === "validation_required" && <div className="factory-form"><label>Link do arquivo/entrega<input value={deliverableUrl} onChange={e => setDeliverableUrl(e.target.value)} placeholder="https://..." /></label><label><input type="checkbox" checked={validationPassed} onChange={e => setValidationPassed(e.target.checked)} /> Confirmei que revisei e validei o arquivo</label><Button primary disabled={!validationPassed || !/^https?:\/\//i.test(deliverableUrl)} onClick={() => transition(order.id, { status: "completed", validation_passed: true, deliverable: { url: deliverableUrl } })}>Aprovar entrega</Button></div>}
+    {order.status === "completed" && <div className="factory-form"><p>Entrega validada. Envie o arquivo ao cliente pelo canal contratado e registre a confirmação abaixo.</p><label>Referência de entrega<input value={deliveryReference} onChange={e => setDeliveryReference(e.target.value)} placeholder="Link enviado, protocolo ou comprovante" /></label><Button primary disabled={deliveryReference.trim().length < 4} onClick={() => transition(order.id, { status: "delivered", delivery_reference: deliveryReference })}>Registrar entrega realizada</Button></div>}
+    {order.status === "payment_reversed" && <p role="alert">Pagamento estornado ou contestado. Execução e entrega bloqueadas.</p>}
+    {order.deliverable?.url && <p><a href={order.deliverable.url} target="_blank" rel="noreferrer">Abrir arquivo validado ↗</a></p>}
+  </article>;
 }
 function AnalyticsView({ data, load }) { return <Page title="Analytics" sub="Insights calculados a partir dos dados persistidos."><Button primary onClick={load}>Atualizar analytics</Button>{data ? <div className="two-col"><div className="panel"><pre>{JSON.stringify(data, null, 2)}</pre></div></div> : <Empty text="Nenhuma leitura carregada." />}</Page>; }
 function ChatView({ chat, input, setInput, send }) { return <Page title="Hermes" sub="Assistente operacional conectado ao AI Gateway."><div className="panel chat-panel"><div className="chat-history">{chat.length ? chat.map((m, i) => <div className={`bubble ${m.role}`} key={i}><span>{m.role === "user" ? "Você" : "Hermes"}</span><p>{m.text}</p>{m.meta && <small>{m.meta}</small>}</div>) : <p>Envie uma instrução. Se o Gemini estiver indisponível, o erro será mostrado claramente.</p>}</div><form className="chat-form" onSubmit={send}><input value={input} onChange={e => setInput(e.target.value)} placeholder="Fale com Hermes…"/><Button primary type="submit">Enviar ↗</Button></form></div></Page>; }
