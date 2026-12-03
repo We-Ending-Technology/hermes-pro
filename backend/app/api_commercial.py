@@ -16,6 +16,7 @@ from .services.shopify import normalize_shopify_domain, normalize_shopify_event,
 from .services.integrations import integration_service
 from .services.persistence import PersistentStore
 from .services.telegram import TelegramNotifier
+from .services.ebook_delivery import sync_kiwify_ebook_access
 
 router = APIRouter()
 settings = get_settings()
@@ -390,7 +391,9 @@ async def kiwify_webhook(request: Request) -> dict[str, Any]:
         payment_event = existing_events[0] if existing_events else None
 
     service_order = None
+    ebook_access = None
     try:
+        ebook_access = await sync_kiwify_ebook_access(db, settings, payload, event)
         service_order = await _persist_paid_service_order(payload, event, payment_event)
         if event["event_type"] in {"PURCHASE_REFUNDED", "PURCHASE_CHARGEBACK"}:
             order_id = str(payload.get("order_id") or payload.get("order_ref") or "").strip()
@@ -408,6 +411,7 @@ async def kiwify_webhook(request: Request) -> dict[str, Any]:
         "ok": True,
         "duplicate": event_duplicate,
         "event": event["event_type"],
+        "ebook_access": ebook_access,
         "service_order": (
             {"created": service_order.get("created"), "duplicate": service_order.get("duplicate", False),
              "id": (service_order.get("order") or {}).get("id"), "status": (service_order.get("order") or {}).get("status")}
