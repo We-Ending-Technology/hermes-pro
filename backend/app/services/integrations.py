@@ -57,13 +57,18 @@ class IntegrationService:
         settings = get_settings()
         supabase_server_key = get_supabase_server_key(settings)
         has_any_supabase_key = bool(settings.supabase_secret_key or settings.supabase_service_role_key)
+        supabase_bridge_configured = bool(
+            settings.supabase_url and settings.supabase_publishable_key and settings.supabase_bridge_secret
+        )
         if supabase_server_key:
-            supabase_message = "Chave de servidor válida detectada"
+            supabase_message = "Credencial secreta de servidor válida detectada."
+        elif supabase_bridge_configured:
+            supabase_message = "Acesso via Edge Function bridge protegida; a prontidão da conexão é validada em /ready."
         elif has_any_supabase_key:
-            supabase_message = "A chave configurada é publicável/anon ou não é service_role. Troque pela chave secreta de servidor."
+            supabase_message = "A chave configurada é publicável/anon e o bridge seguro não está completo."
         else:
-            supabase_message = "Defina SUPABASE_URL e uma chave secreta de servidor."
-        supabase_configured = bool(settings.supabase_url and supabase_server_key)
+            supabase_message = "Defina SUPABASE_URL e uma credencial de servidor ou o bridge seguro."
+        supabase_configured = bool(settings.supabase_url and (supabase_server_key or supabase_bridge_configured))
         redis_configured = bool(settings.redis_url and settings.redis_url.strip())
         shopify_configured = bool(settings.shopify_store_domain and settings.shopify_webhook_secret)
         configured_integrations = [
@@ -71,7 +76,7 @@ class IntegrationService:
             {"name": "Supabase", "status": "connected" if supabase_configured else "not_configured", "message": supabase_message},
             {"name": "Redis", "status": "configured" if redis_configured else "not_configured", "message": "URL configurada" if redis_configured else "Defina REDIS_URL com a conexão privada do Render Key Value."},
             {"name": "Hotmart", "status": "connected" if settings.hotmart_client_id and settings.hotmart_client_secret else "not_configured", "message": "OAuth configurado; sincronização disponível" if settings.hotmart_client_id and settings.hotmart_client_secret else "Defina HOTMART_CLIENT_ID e HOTMART_CLIENT_SECRET."},
-            {"name": "Kiwify", "status": "configured" if settings.kiwify_api_client_id and settings.kiwify_api_client_secret and settings.kiwify_account_id else ("webhook_configured" if settings.kiwify_webhook_token else "not_configured"), "message": "Credenciais presentes; identidade da conta ainda precisa ser validada em /api/v1/kiwify/status. A API pública permite consultar produtos, mas não criar produtos nem enviar arquivos." if settings.kiwify_api_client_id and settings.kiwify_api_client_secret and settings.kiwify_account_id else ("Webhook HMAC-SHA1 configurado; API de produtos/vendas ainda sem credenciais." if settings.kiwify_webhook_token else "Configure Client ID, Client Secret, Account ID e token de webhook no Render.")},
+            {"name": "Kiwify", "status": "configured" if settings.kiwify_api_client_id and settings.kiwify_api_client_secret and settings.kiwify_account_id else ("webhook_configured" if settings.kiwify_webhook_token else "not_configured"), "message": "Account ID validado para as credenciais da API do Hermes. Confirme que esta é a mesma loja aberta no Dashboard antes de publicar; a API pública consulta produtos, mas não cria produtos nem envia PDFs." if settings.kiwify_api_client_id and settings.kiwify_api_client_secret and settings.kiwify_account_id else ("Webhook HMAC-SHA1 configurado; API de produtos/vendas ainda sem credenciais." if settings.kiwify_webhook_token else "Configure Client ID, Client Secret, Account ID e token de webhook no Render.")},
             {"name": "Shopify", "status": "configured" if shopify_configured else "not_configured", "message": "Credenciais configuradas; registre os webhooks orders/paid e refunds/create na Shopify para iniciar o recebimento automático." if shopify_configured else "Defina SHOPIFY_STORE_DOMAIN e SHOPIFY_WEBHOOK_SECRET no Render e cadastre os webhooks orders/paid e refunds/create."},
             {"name": "Telegram", "status": "connected" if settings.telegram_bot_token and settings.telegram_chat_id else "not_configured", "message": "Notificações configuradas" if settings.telegram_bot_token and settings.telegram_chat_id else "Defina TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID."},
         ]
