@@ -493,7 +493,46 @@ async def chat(request: ChatRequest):
         if candidate.casefold().startswith(("usuário:", "usuario:")):
             last_user_message = candidate.split(":", 1)[1].strip()
             break
-    greeting = last_user_message.casefold().strip(" !?.,;:")
+    normalized_message = last_user_message.casefold().strip()
+    greeting = normalized_message.strip(" !?.,;:")
+    asks_today = any(term in normalized_message for term in (
+        "que dia é hoje", "que dia e hoje", "qual é a data de hoje",
+        "qual e a data de hoje", "data de hoje", "hoje é que dia",
+        "hoje e que dia", "qual a data", "dia de hoje",
+    ))
+    asks_time = any(term in normalized_message for term in (
+        "que horas são", "que horas sao", "qual o horário", "qual o horario",
+        "horas agora", "hora agora",
+    ))
+
+    if asks_today or asks_time:
+        from zoneinfo import ZoneInfo
+        local_now = datetime.now(ZoneInfo("America/Sao_Paulo"))
+        weekdays = (
+            "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
+            "sexta-feira", "sábado", "domingo",
+        )
+        months = (
+            "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+            "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+        )
+        date_text = (
+            f"{weekdays[local_now.weekday()]}, {local_now.day} de "
+            f"{months[local_now.month - 1]} de {local_now.year}"
+        )
+        parts = []
+        if asks_today:
+            parts.append(f"Hoje é {date_text}.")
+        if asks_time:
+            parts.append(f"Agora são {local_now.strftime('%H:%M')} (horário de Brasília).")
+        if greeting in {"oi", "olá", "ola", "oi hermes", "olá hermes", "ola hermes", "bom dia", "boa tarde", "boa noite", "e aí", "e ai", "eai"}:
+            parts.insert(0, "Oi! Estou aqui.")
+        return ChatResponse(
+            response=" ".join(parts),
+            provider="local",
+            model="resposta-sem-custo",
+        )
+
     if greeting in {"oi", "olá", "ola", "oi hermes", "olá hermes", "ola hermes", "bom dia", "boa tarde", "boa noite", "e aí", "e ai", "eai"}:
         return ChatResponse(
             response="Oi! Estou online e conectado ao backend. Posso confirmar o funcionamento em modo local, sem custo. Para respostas generativas completas, o orçamento de IA precisa estar autorizado.",
