@@ -486,6 +486,21 @@ async def run_agent(request: AgentRunRequest):
 
 @app.post("/api/v1/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
+    # Local greetings confirm the connection without consuming AI credits.
+    last_user_message = request.message.strip()
+    for line in reversed(request.message.splitlines()):
+        candidate = line.strip()
+        if candidate.casefold().startswith(("usuário:", "usuario:")):
+            last_user_message = candidate.split(":", 1)[1].strip()
+            break
+    greeting = last_user_message.casefold().strip(" !?.,;:")
+    if greeting in {"oi", "olá", "ola", "oi hermes", "olá hermes", "ola hermes", "bom dia", "boa tarde", "boa noite", "e aí", "e ai", "eai"}:
+        return ChatResponse(
+            response="Oi! Estou online e conectado ao backend. Posso confirmar o funcionamento em modo local, sem custo. Para respostas generativas completas, o orçamento de IA precisa estar autorizado.",
+            provider="local",
+            model="resposta-sem-custo",
+        )
+
     await _require_ai_budget()
     now = datetime.now().astimezone()
     temporal_context = now.strftime("%Y-%m-%d %H:%M:%S %Z (weekday=%A)")
