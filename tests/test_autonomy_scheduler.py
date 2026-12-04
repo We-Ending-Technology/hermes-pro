@@ -29,13 +29,17 @@ async def fake_positive_market_signal(store, topic):
 
 
 class FakeBudgetDB:
+    def __init__(self):
+        self.paused_domains = []
+
     async def select(self, table, params=None):
         assert table == "hermes_settings"
+        if params and params.get("select") == "paused_domains":
+            return [{"paused_domains": list(self.paused_domains)}]
         return [{
             "kill_switch": False,
             "daily_ai_budget": "10",
             "daily_total_budget": "10",
-            "paused_domains": [],
         }]
 
 
