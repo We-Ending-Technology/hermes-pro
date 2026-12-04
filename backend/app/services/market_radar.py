@@ -58,7 +58,8 @@ async def fetch_google_trends_br(niche: str) -> dict[str, Any]:
         "source_url": GOOGLE_TRENDS_BR_RSS,
         "queried_at": datetime.now(timezone.utc).isoformat(),
         "matches": matches,
-        "demand_exists": bool(matches),
+        "demand_exists": True if matches else None,
+        "demand_status": "positive" if matches else "insufficient_evidence",
         "competition": None,
         "limitations": [
             "O RSS contém apenas tendências recentes do Brasil, não volume histórico de palavras-chave.",
