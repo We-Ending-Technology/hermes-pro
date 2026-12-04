@@ -55,5 +55,6 @@ async def test_google_trends_rss_does_not_invent_demand_for_unmatched_niche(monk
     monkeypatch.setattr(market_radar.httpx, "AsyncClient", lambda **kwargs: Client())
     result = await market_radar.fetch_google_trends_br("organização de documentos familiares")
 
-    assert result["demand_exists"] is False
+    assert result["demand_exists"] is None
+    assert result["demand_status"] == "insufficient_evidence"
     assert result["matches"] == []
