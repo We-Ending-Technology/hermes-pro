@@ -101,6 +101,67 @@ async def kiwify_sales(
     }
 
 
+
+@router.get("/webhook/status")
+async def kiwify_webhook_status() -> dict[str, Any]:
+    """Read-only verification of the exact webhook callback and required sale triggers."""
+    if not client.configured or not client.webhook_token:
+        return {
+            "configured": False,
+            "registered": False,
+            "ready": False,
+            "missing_triggers": ["compra_aprovada", "compra_reembolsada", "chargeback"],
+            "message": "Credenciais da API ou token de assinatura do webhook ausentes.",
+        }
+    base_url = str(settings.hermes_public_api_url or "").strip().rstrip("/")
+    if not base_url.startswith("https://"):
+        return {
+            "configured": True,
+            "registered": False,
+            "ready": False,
+            "callback_url_valid": False,
+            "message": "HERMES_PUBLIC_API_URL não é uma URL HTTPS pública.",
+        }
+    callback_url = f"{base_url}/api/v1/webhooks/kiwify"
+    required = {"compra_aprovada", "compra_reembolsada", "chargeback"}
+    try:
+        current = await client.list_webhooks()
+    except KiwifyAPIError as exc:
+        return {
+            "configured": True,
+            "registered": False,
+            "ready": False,
+            "callback_url": callback_url,
+            "verification_error": str(exc),
+            "message": "Não foi possível consultar os webhooks cadastrados na Kiwify.",
+        }
+    items = current.get("data") or current.get("webhooks") or []
+    matches = [item for item in items if isinstance(item, dict) and str(item.get("url") or "").rstrip("/") == callback_url.rstrip("/")]
+    if not matches:
+        return {
+            "configured": True,
+            "registered": False,
+            "ready": False,
+            "callback_url": callback_url,
+            "missing_triggers": sorted(required),
+            "message": "Webhook do Hermes não encontrado na lista da Kiwify.",
+        }
+    webhook = matches[0]
+    triggers = set(webhook.get("triggers") or [])
+    missing = sorted(required - triggers)
+    ready = not missing
+    return {
+        "configured": True,
+        "registered": True,
+        "ready": ready,
+        "callback_url": callback_url,
+        "webhook_id": webhook.get("id"),
+        "triggers": sorted(triggers),
+        "missing_triggers": missing,
+        "message": "Webhook confirmado para aprovação, reembolso e chargeback." if ready else "Webhook encontrado, mas faltam eventos obrigatórios.",
+    }
+
+
 @router.post("/webhook/setup")
 async def setup_kiwify_webhook(request: Request) -> dict[str, Any]:
     if not client.configured:
