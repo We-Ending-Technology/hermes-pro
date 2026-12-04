@@ -10,7 +10,7 @@ from backend.app.ai_gateway.factory import build_ai_gateway
 from backend.app.core.config import Settings
 from backend.app.schemas_ext import is_kiwify_publishable_product
 from backend.app.services.persistence import PersistentStore
-from backend.app.services.ai_budget import get_ai_budget_status
+from backend.app.services.ai_budget import get_ai_budget_status, get_domain_policy_status
 from backend.app.services.market_radar import validate_and_record_niche
 
 logger = logging.getLogger("hermes.autonomy")
@@ -55,6 +55,11 @@ async def supervision_tick(settings: Settings, store: PersistentStore, queue) ->
     """Queue one persistent Chief review only when actionable exceptions exist."""
     if not settings.autonomy_enabled:
         return {"status": "disabled"}
+
+    domain_policy = await get_domain_policy_status(store.db, "opportunity_pipeline")
+    if not domain_policy["allowed"]:
+        status = "domain_paused" if domain_policy["reason"] == "domain_paused" else "blocked_domain_policy"
+        return {"status": status, "policy": domain_policy}
 
     budget = await get_ai_budget_status(store.db)
     if not budget["allowed"]:
