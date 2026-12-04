@@ -71,3 +71,59 @@ async def get_ai_budget_status(db: Any) -> dict[str, Any]:
         "daily_ai_budget": str(ai_budget),
         "daily_total_budget": str(total_budget),
     }
+
+async def get_domain_policy_status(db: Any, domain: str) -> dict[str, Any]:
+    """Fail closed when a domain's persisted pause policy cannot be verified."""
+    if not isinstance(domain, str) or not domain.strip():
+        return {
+            "allowed": False,
+            "reason": "invalid_domain",
+            "domain": None,
+            "message": "Domínio de automação inválido; execução bloqueada.",
+        }
+
+    try:
+        rows = await db.select(
+            "hermes_settings",
+            params={
+                "select": "paused_domains",
+                "id": "eq.true",
+                "limit": "1",
+            },
+        )
+    except Exception:
+        return {
+            "allowed": False,
+            "reason": "policy_unavailable",
+            "domain": domain,
+            "message": "Não foi possível confirmar a política de domínios; execução bloqueada.",
+        }
+
+    if not rows:
+        return {
+            "allowed": False,
+            "reason": "policy_missing",
+            "domain": domain,
+            "message": "Configuração de domínios pausados ausente; execução bloqueada.",
+        }
+
+    paused_domains = rows[0].get("paused_domains")
+    if not isinstance(paused_domains, list) or any(not isinstance(item, str) for item in paused_domains):
+        return {
+            "allowed": False,
+            "reason": "policy_invalid",
+            "domain": domain,
+            "message": "Política de domínios inválida; execução bloqueada.",
+        }
+
+    paused = domain in paused_domains
+    return {
+        "allowed": not paused,
+        "reason": "domain_paused" if paused else "domain_enabled",
+        "domain": domain,
+        "message": (
+            f"O domínio {domain} está pausado no Hermes."
+            if paused else f"O domínio {domain} está habilitado."
+        ),
+    }
+
