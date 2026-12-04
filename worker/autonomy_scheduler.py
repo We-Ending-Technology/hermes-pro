@@ -365,13 +365,13 @@ async def autonomy_tick(settings: Settings, store: PersistentStore, queue) -> di
             return {"status": "duplicate_rejected", "topic": topic}
 
         market_signal = await validate_and_record_niche(store, topic)
-        if not market_signal["demand_exists"]:
+        if market_signal.get("demand_status") != "positive":
             logger.info("autonomous product blocked by market radar topic=%s source=%s", topic, market_signal["source"])
             return {
-                "status": "market_validation_blocked",
+                "status": "market_evidence_insufficient",
                 "topic": topic,
                 "source": market_signal["source"],
-                "reason": "no matching Google Trends Brazil signal; ebook was not created",
+                "reason": "A ausência de correspondência no feed de tendências não prova ausência de demanda; evidência insuficiente e produto não criado.",
             }
 
         slot = len(today_products) + 1
