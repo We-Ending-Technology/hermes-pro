@@ -19,6 +19,15 @@ ACTIVE_PRODUCT_STATUSES = {"queued", "generating", "generating_artifacts"}
 MAX_AUTOMATIC_REBUILDS_PER_PRODUCT = 2
 
 
+async def _ebook_factory_is_paused(store: PersistentStore) -> bool:
+    """Fail closed: ebook generation stays disabled unless policy can be read."""
+    rows = await store.db.select("hermes_settings", params={"select": "paused_domains", "id": "eq.true", "limit": "1"})
+    if not rows:
+        return True
+    paused = rows[0].get("paused_domains") or []
+    return "ebook_factory" in paused
+
+
 def _json_object(raw: str) -> dict[str, Any]:
     text = raw.strip()
     if text.startswith("```"):
@@ -55,6 +64,9 @@ async def supervision_tick(settings: Settings, store: PersistentStore, queue) ->
     """Queue one persistent Chief review only when actionable exceptions exist."""
     if not settings.autonomy_enabled:
         return {"status": "disabled"}
+
+    if await _ebook_factory_is_paused(store):
+        return {"status": "ebook_factory_paused", "created": 0}
 
     budget = await get_ai_budget_status(store.db)
     if not budget["allowed"]:
