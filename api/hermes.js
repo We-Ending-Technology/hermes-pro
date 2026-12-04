@@ -24,7 +24,7 @@ export default async function handler(req, res) {
   }
 
   const originValue = process.env.HERMES_API_ORIGIN || "";
-  const apiKey = process.env.HERMES_API_PROXY_KEY || "";
+  const apiKey = process.env.HERMES_API_PROXY_SECRET || "";
   if (!originValue || !apiKey) {
     return res.status(503).json({ detail: "Private API proxy is not configured." });
   }
