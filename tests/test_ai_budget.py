@@ -1,6 +1,6 @@
 import unittest
 
-from backend.app.services.ai_budget import get_ai_budget_status
+from backend.app.services.ai_budget import get_ai_budget_status, get_domain_policy_status
 
 
 class FakeDatabase:
@@ -57,6 +57,35 @@ class AIBudgetGuardTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(status["allowed"])
         self.assertEqual(status["reason"], "budget_configured")
 
+
+    async def test_paused_domain_blocks_automation(self):
+        db = FakeDatabase([{"paused_domains": ["opportunity_pipeline"]}])
+        status = await get_domain_policy_status(db, "opportunity_pipeline")
+        self.assertFalse(status["allowed"])
+        self.assertEqual(status["reason"], "domain_paused")
+
+    async def test_unpaused_domain_is_allowed(self):
+        db = FakeDatabase([{"paused_domains": []}])
+        status = await get_domain_policy_status(db, "opportunity_pipeline")
+        self.assertTrue(status["allowed"])
+        self.assertEqual(status["reason"], "domain_enabled")
+
+    async def test_missing_domain_policy_fails_closed(self):
+        status = await get_domain_policy_status(FakeDatabase(), "opportunity_pipeline")
+        self.assertFalse(status["allowed"])
+        self.assertEqual(status["reason"], "policy_missing")
+
+    async def test_domain_policy_database_error_fails_closed(self):
+        db = FakeDatabase(error=RuntimeError("db offline"))
+        status = await get_domain_policy_status(db, "opportunity_pipeline")
+        self.assertFalse(status["allowed"])
+        self.assertEqual(status["reason"], "policy_unavailable")
+
+    async def test_malformed_domain_policy_fails_closed(self):
+        db = FakeDatabase([{"paused_domains": "opportunity_pipeline"}])
+        status = await get_domain_policy_status(db, "opportunity_pipeline")
+        self.assertFalse(status["allowed"])
+        self.assertEqual(status["reason"], "policy_invalid")
 
 if __name__ == "__main__":
     unittest.main()
