@@ -56,11 +56,6 @@ async def supervision_tick(settings: Settings, store: PersistentStore, queue) ->
     if not settings.autonomy_enabled:
         return {"status": "disabled"}
 
-    domain_policy = await get_domain_policy_status(store.db, "opportunity_pipeline")
-    if not domain_policy["allowed"]:
-        status = "domain_paused" if domain_policy["reason"] == "domain_paused" else "blocked_domain_policy"
-        return {"status": status, "policy": domain_policy}
-
     budget = await get_ai_budget_status(store.db)
     if not budget["allowed"]:
         return {"status": "blocked_ai_budget", "budget": budget}
@@ -230,6 +225,11 @@ async def autonomy_tick(settings: Settings, store: PersistentStore, queue) -> di
     """Create at most one new product per tick, subject to explicit capacity limits."""
     if not settings.autonomy_enabled:
         return {"status": "disabled"}
+
+    domain_policy = await get_domain_policy_status(store.db, "opportunity_pipeline")
+    if not domain_policy["allowed"]:
+        status = "domain_paused" if domain_policy["reason"] == "domain_paused" else "blocked_domain_policy"
+        return {"status": status, "policy": domain_policy}
 
     budget = await get_ai_budget_status(store.db)
     if not budget["allowed"]:
