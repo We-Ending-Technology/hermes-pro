@@ -35,6 +35,7 @@ class FakeBudgetDB:
             "kill_switch": False,
             "daily_ai_budget": "10",
             "daily_total_budget": "10",
+            "paused_domains": [],
         }]
 
 
@@ -415,4 +416,31 @@ async def test_autonomy_tick_blocks_ebook_without_positive_market_signal(monkeyp
 
     assert result["status"] == "market_validation_blocked"
     assert store.created == []
+    assert queue.jobs == []
+
+
+@pytest.mark.asyncio
+async def test_autonomy_tick_respects_persisted_opportunity_pipeline_pause(monkeypatch):
+    settings = Settings(
+        autonomy_enabled=True,
+        ai_provider="gemini",
+        gemini_api_key="test-key",
+        autonomy_max_daily_products=3,
+        autonomy_max_active_products=2,
+        autonomy_max_ready_to_publish=2,
+    )
+    store, queue = FakeStore(), FakeQueue()
+    store.db.paused_domains = ["opportunity_pipeline"]
+
+    async def ai_must_not_run(settings):
+        raise AssertionError("paused opportunity pipeline must stop before AI discovery")
+
+    monkeypatch.setattr(autonomy_scheduler, "build_ai_gateway", ai_must_not_run)
+
+    result = await autonomy_scheduler.autonomy_tick(settings, store, queue)
+
+    assert result["status"] == "domain_paused"
+    assert result["policy"]["reason"] == "domain_paused"
+    assert store.created == []
+    assert store.rebuilds == []
     assert queue.jobs == []
