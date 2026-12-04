@@ -439,9 +439,27 @@ def build_product_metadata(
     return metadata
 
 
+async def _ebook_factory_is_paused(store: PersistentStore) -> bool:
+    """Fail closed: no ebook jobs run while the ebook factory is disabled."""
+    rows = await store.db.select("hermes_settings", params={"select": "paused_domains", "id": "eq.true", "limit": "1"})
+    if not rows:
+        return True
+    paused = rows[0].get("paused_domains") or []
+    return "ebook_factory" in paused
+
+
 async def process_product(job_id: str, store: PersistentStore, queue: JobQueue) -> None:
     job = await store.get_job(job_id)
     if not job or job["job_type"] != "product_generation" or job["status"] in {"completed", "cancelled", "paused", "running"}:
+        return
+    if await _ebook_factory_is_paused(store):
+        await store.update_job(job_id, "paused", attempts=int(job.get("attempts", 0)), error_message="ebook_factory is administratively paused; no attempt consumed")
+        product_id = (job.get("payload") or {}).get("product_id")
+        if product_id:
+            current = await store.get_product(str(product_id))
+            if current and current.get("status") in {"queued", "generating", "generating_artifacts"}:
+                await store.update_product(str(product_id), status="paused")
+        logger.info("product job blocked by ebook_factory pause job=%s", job_id)
         return
     if int(job["attempts"]) >= MAX_ATTEMPTS:
         await store.update_job(job_id, "failed", attempts=job["attempts"], error_message="maximum attempts reached")
@@ -906,7 +924,17 @@ async def recover_pending(store: PersistentStore, queue: JobQueue) -> None:
     now = datetime.now(timezone.utc)
     stale_before = now - timedelta(seconds=75)
     recovered = 0
+    ebook_factory_paused = await _ebook_factory_is_paused(store)
     for job in await store.list_recoverable_jobs(stale_before):
+        if ebook_factory_paused and job.get("job_type") == "product_generation":
+            await store.update_job(str(job["id"]), "paused", attempts=int(job.get("attempts") or 0), error_message="ebook_factory is administratively paused; recovery enqueue suppressed")
+            payload = job.get("payload") or {}
+            product_id = payload.get("product_id")
+            if product_id:
+                current = await store.get_product(str(product_id))
+                if current and current.get("status") in {"queued", "generating", "generating_artifacts"}:
+                    await store.update_product(str(product_id), status="paused")
+            continue
         status = job.get("status")
         if status == "running":
             await store.update_job(str(job["id"]), "retrying", error_message="recovered after stale worker lease (>75s)")
