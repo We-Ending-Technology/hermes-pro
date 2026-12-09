@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#030914">
+<title>WET Site Studio — Rascunhos</title>
+<style>
+:root{color-scheme:dark;--bg:#030914;--panel:#091a2c;--line:#20425b;--text:#eff8ff;--muted:#9bb2c7;--cyan:#20dff4;--teal:#16e0bb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 Inter,system-ui,sans-serif}.top{position:sticky;top:0;z-index:5;background:#061321ed;border-bottom:1px solid var(--line);backdrop-filter:blur(16px)}.bar{max-width:1440px;margin:auto;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:15px}.brand{font-weight:900;letter-spacing:.18em}.brand span{color:var(--cyan)}.tag{font-size:10px;color:var(--muted);letter-spacing:.12em}.wrap{max-width:1440px;margin:22px auto;padding:0 20px}.notice{border:1px solid #806a31;background:#33290e;color:#ffdf91;border-radius:12px;padding:13px 16px;margin-bottom:18px}.layout{display:grid;grid-template-columns:390px 1fr;gap:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}.panel h2{font-size:16px;margin:0 0 14px}.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:11px;color:#b8cddd;font-weight:700}.field input,.field textarea{width:100%;border:1px solid #294c65;border-radius:9px;background:#04101d;color:var(--text);padding:11px;font:inherit}.field textarea{min-height:88px;resize:vertical}.row{display:flex;gap:9px;flex-wrap:wrap}.btn{border:1px solid #2b647b;background:#0b263b;color:#eafaff;border-radius:9px;padding:10px 13px;font-weight:750;cursor:pointer}.btn.primary{background:linear-gradient(100deg,#13c7f4,#11d9ae);border:0;color:#03121d}.btn:disabled{opacity:.45;cursor:not-allowed}.muted{color:var(--muted);font-size:12px}.preview{width:100%;height:640px;border:1px solid var(--line);border-radius:12px;background:#030914}.pill{display:inline-block;border:1px solid #806a31;color:#ffdf91;padding:4px 8px;border-radius:30px;font-size:10px}.status{font-size:11px;color:var(--teal);min-height:18px;margin-top:10px}.divider{border:0;border-top:1px solid var(--line);margin:18px 0}.checks{display:grid;gap:8px}.checks label{display:flex;gap:9px;align-items:center;color:var(--muted);font-size:12px}@media(max-width:900px){.layout{grid-template-columns:1fr}.preview{height:520px}.bar{align-items:flex-start;flex-direction:column}}
+</style></head>
+<body>
+<header class="top"><div class="bar"><div class="brand"><span>W</span> WET SITE STUDIO <div class="tag">AMBIENTE DE RASCUNHO</div></div><a class="btn" href="/">← Voltar ao site</a></div></header>
+<main class="wrap">
+<div class="notice"><b>Modo seguro — somente rascunhos locais.</b> Esta ferramenta não publica, não altera o site em produção, não grava no GitHub e não acessa credenciais. As alterações ficam neste navegador até você exportar o arquivo JSON. A publicação deverá passar pelo Hermes Site Engineer, auditoria e autorização.</div>
+<div class="layout">
+<section class="panel">
+<h2>Identidade e conteúdo</h2>
+<div class="field"><label for="name">Nome do site</label><input id="name"></div>
+<div class="field"><label for="tagline">Título principal</label><textarea id="tagline"></textarea></div>
+<div class="field"><label for="description">Descrição principal</label><textarea id="description"></textarea></div>
+<h2>Paleta visual</h2>
+<div class="field"><label for="background">Fundo</label><input id="background" type="color"></div>
+<div class="field"><label for="accent">Cor de destaque</label><input id="accent" type="color"></div>
+<div class="field"><label for="accentSecondary">Cor secundária</label><input id="accentSecondary" type="color"></div>
+<hr class="divider">
+<h2>Estrutura das seções</h2>
+<div id="sections" class="checks"></div>
+<hr class="divider">
+<div class="row"><button class="btn primary" id="previewBtn">Atualizar prévia</button><button class="btn" id="saveBtn">Salvar rascunho</button></div>
+<div class="row" style="margin-top:9px"><button class="btn" id="exportBtn">Exportar JSON</button><button class="btn" id="importBtn">Importar JSON</button><button class="btn" id="resetBtn">Restaurar base</button></div>
+<input id="importFile" type="file" accept="application/json,.json" hidden>
+<div class="status" id="status" role="status" aria-live="polite"></div>
+<p class="muted">Próxima etapa de integração: conectar este modelo a um serviço autenticado de rascunhos, versionamento, pré-visualização isolada e publicação aprovada. Não coloque tokens, senhas ou chaves neste editor.</p>
+</section>
+<section class="panel"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="margin:0">Pré-visualização responsiva</h2><span class="pill">NÃO PUBLICADO</span></div><iframe class="preview" id="preview" title="Pré-visualização do rascunho WET"></iframe></section>
+</div></main>
+<script>
+const BASE={"schemaVersion":1,"site":{"name":"WET — We-Ending Technology","tagline":"Tecnologia que transforma complexidade em execução.","description":"Desenvolvemos soluções inteligentes, automação e engenharia de software para conectar sistemas, simplificar operações e transformar ideias em resultados concretos.","primaryUrl":"https://projeto-viral2-wet.onrender.com/","hermesUrl":"https://hermes-pro-command-center.onrender.com/"},"theme":{"background":"#030914","panel":"#071626","text":"#f4f9ff","muted":"#9db2c8","accent":"#20dff4","accentSecondary":"#16e0bb"},"navigation":[{"label":"Início","href":"#inicio"},{"label":"Sobre","href":"#sobre"},{"label":"Tecnologia","href":"#tecnologia"},{"label":"Soluções","href":"#solucoes"},{"label":"Ecossistema","href":"#ecossistema"},{"label":"Projetos","href":"#projetos"},{"label":"Contato","href":"#contato"}],"sections":[{"id":"sobre","type":"about","title":"Uma empresa de tecnologia criada para ir além.","visible":true},{"id":"solucoes","type":"features","title":"Tecnologia aplicada a desafios reais.","visible":true},{"id":"ecossistema","type":"cards","title":"Soluções conectadas para um futuro inteligente.","visible":true},{"id":"projetos","type":"projects","title":"Construindo tecnologia que trabalha.","visible":true},{"id":"contato","type":"contact","title":"Tecnologia começa com uma boa ideia.","visible":true}],"governance":{"draftsOnly":true,"productionPublishRequiresApproval":true,"destructiveChangesRequireApproval":true,"secretsMayNeverBeStoredInThisFile":true}};
+const $=id=>document.getElementById(id);
+let model=structuredClone(BASE);
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function setStatus(s){$("status").textContent=s;}
+function renderForm(){
+ $("name").value=model.site.name;$("tagline").value=model.site.tagline;$("description").value=model.site.description;
+ $("background").value=model.theme.background;$("accent").value=model.theme.accent;$("accentSecondary").value=model.theme.accentSecondary;
+ $("sections").innerHTML=model.sections.map((s,i)=>'<label><input type="checkbox" data-section="'+i+'" '+(s.visible?'checked':'')+'> '+esc(s.title)+'</label>').join("");
+}
+function readForm(){
+ model.site.name=$("name").value;model.site.tagline=$("tagline").value;model.site.description=$("description").value;
+ model.theme.background=$("background").value;model.theme.accent=$("accent").value;model.theme.accentSecondary=$("accentSecondary").value;
+ document.querySelectorAll("[data-section]").forEach(el=>{model.sections[Number(el.dataset.section)].visible=el.checked;});
+}
+function renderPreview(){
+ readForm();
+ const visible=model.sections.filter(s=>s.visible);
+ const cards=visible.map(s=>'<section><small>'+esc(s.type.toUpperCase())+'</small><h2>'+esc(s.title)+'</h2><p>Conteúdo da seção '+esc(s.id)+'. Este é um espaço de pré-visualização do rascunho.</p></section>').join("");
+ const doc='<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;background:'+model.theme.background+';color:'+model.theme.text+';font:16px/1.6 system-ui}header{padding:22px 6%;border-bottom:1px solid #244258;display:flex;justify-content:space-between}main{max-width:1000px;margin:auto;padding:50px 6%}small{color:'+model.theme.accent+';letter-spacing:.18em}h1{font-size:clamp(36px,7vw,68px);line-height:1.04;max-width:800px}h2{font-size:30px}p{color:'+model.theme.muted+';max-width:700px}section{margin:60px 0;padding:26px;border:1px solid #244258;border-radius:18px;background:'+model.theme.panel+'}a{color:'+model.theme.accentSecondary+'}</style><header><b>'+esc(model.site.name)+'</b><a href="'+esc(model.site.hermesUrl)+'">Hermes Pro ↗</a></header><main><small>RASCUNHO LOCAL</small><h1>'+esc(model.site.tagline)+'</h1><p>'+esc(model.site.description)+'</p>'+cards+'</main></html>';
+ $("preview").srcdoc=doc;setStatus("Prévia atualizada. Nada foi publicado.");
+}
+$("previewBtn").onclick=renderPreview;
+$("saveBtn").onclick=()=>{readForm();localStorage.setItem("wet-site-studio-draft-v1",JSON.stringify(model));setStatus("Rascunho salvo somente neste navegador.");};
+$("exportBtn").onclick=()=>{readForm();const blob=new Blob([JSON.stringify(model,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="wet-site-draft.json";a.click();URL.revokeObjectURL(a.href);setStatus("JSON exportado. Ainda não publicado.");};
+$("importBtn").onclick=()=>$("importFile").click();
+$("importFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const v=JSON.parse(await f.text());if(v.schemaVersion!==1||!v.site||!v.theme||!Array.isArray(v.sections))throw Error("Formato de rascunho inválido.");model=v;renderForm();renderPreview();setStatus("Rascunho importado.");}catch(err){setStatus("Falha ao importar: "+err.message);}e.target.value="";};
+$("resetBtn").onclick=()=>{if(!confirm("Restaurar o modelo inicial? O rascunho atual será descartado."))return;model=structuredClone(BASE);renderForm();renderPreview();setStatus("Modelo inicial restaurado.");};
+const saved=localStorage.getItem("wet-site-studio-draft-v1");if(saved){try{model=JSON.parse(saved);}catch{model=structuredClone(BASE);}}
+renderForm();renderPreview();
+</script></body></html>
