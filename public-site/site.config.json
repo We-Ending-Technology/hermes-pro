@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "site": {
+    "name": "WET — We-Ending Technology",
+    "tagline": "Tecnologia que transforma complexidade em execução.",
+    "description": "Desenvolvemos soluções inteligentes, automação e engenharia de software para conectar sistemas, simplificar operações e transformar ideias em resultados concretos.",
+    "primaryUrl": "https://projeto-viral2-wet.onrender.com/",
+    "hermesUrl": "https://hermes-pro-command-center.onrender.com/"
+  },
+  "theme": {
+    "background": "#030914",
+    "panel": "#071626",
+    "text": "#f4f9ff",
+    "muted": "#9db2c8",
+    "accent": "#20dff4",
+    "accentSecondary": "#16e0bb"
+  },
+  "navigation": [
+    {
+      "label": "Início",
+      "href": "#inicio"
+    },
+    {
+      "label": "Sobre",
+      "href": "#sobre"
+    },
+    {
+      "label": "Tecnologia",
+      "href": "#tecnologia"
+    },
+    {
+      "label": "Soluções",
+      "href": "#solucoes"
+    },
+    {
+      "label": "Ecossistema",
+      "href": "#ecossistema"
+    },
+    {
+      "label": "Projetos",
+      "href": "#projetos"
+    },
+    {
+      "label": "Contato",
+      "href": "#contato"
+    }
+  ],
+  "sections": [
+    {
+      "id": "sobre",
+      "type": "about",
+      "title": "Uma empresa de tecnologia criada para ir além.",
+      "visible": true
+    },
+    {
+      "id": "solucoes",
+      "type": "features",
+      "title": "Tecnologia aplicada a desafios reais.",
+      "visible": true
+    },
+    {
+      "id": "ecossistema",
+      "type": "cards",
+      "title": "Soluções conectadas para um futuro inteligente.",
+      "visible": true
+    },
+    {
+      "id": "projetos",
+      "type": "projects",
+      "title": "Construindo tecnologia que trabalha.",
+      "visible": true
+    },
+    {
+      "id": "contato",
+      "type": "contact",
+      "title": "Tecnologia começa com uma boa ideia.",
+      "visible": true
+    }
+  ],
+  "governance": {
+    "draftsOnly": true,
+    "productionPublishRequiresApproval": true,
+    "destructiveChangesRequireApproval": true,
+    "secretsMayNeverBeStoredInThisFile": true
+  }
+}

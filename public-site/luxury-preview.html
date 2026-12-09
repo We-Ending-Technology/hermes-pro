@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#080d17">
+<title>Hermes Pro — Command Workspace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+ --bg:#080d17;--side:#0b1220;--surface:#101a2a;--surface-raised:#142238;--surface-soft:#0d1726;
+ --line:#d5e7ff16;--line-strong:#8ebce333;--text:#f1f6fd;--muted:#a1aec0;--dim:#74859c;
+ --cyan:#78d9e9;--blue:#79aaff;--violet:#a394ff;--green:#91dfbf;
+ --sans:"Plus Jakarta Sans",Arial,sans-serif;--mono:"DM Mono",monospace;
+}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:14px var(--sans);-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit}button{cursor:pointer;color:inherit}a{color:inherit;text-decoration:none}
+body:before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(ellipse at 82% 0%,#1b47722b,transparent 34%),radial-gradient(ellipse at 8% 65%,#3b2f6821,transparent 36%),#080d17}
+body:after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.12;background-image:linear-gradient(#a1c4e408 1px,transparent 1px),linear-gradient(90deg,#a1c4e408 1px,transparent 1px);background-size:58px 58px;mask-image:linear-gradient(180deg,#000,transparent 90%)}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.shell{min-height:100vh;display:grid;grid-template-columns:258px minmax(0,1fr)}
+.sidebar{height:100vh;position:sticky;top:0;background:#0a111ef5;border-right:1px solid var(--line);padding:27px 18px 18px;display:flex;flex-direction:column;z-index:30;backdrop-filter:blur(18px)}
+.brand{display:flex;align-items:center;gap:13px;padding:0 10px 25px;border-bottom:1px solid var(--line)}
+.brand-mark{font-size:32px;font-weight:800;letter-spacing:-.12em;color:#f3f8ff}.brand-mark span{color:var(--cyan)}
+.brand-name{font-size:9px;line-height:1.7;letter-spacing:.18em;text-transform:uppercase;color:#a8b8cc}
+.nav-label{font:9px var(--mono);letter-spacing:.13em;text-transform:uppercase;color:#687f9b;padding:27px 11px 12px}
+.nav{display:grid;gap:5px}
+.nav button{display:flex;align-items:center;gap:13px;width:100%;padding:13px 13px;border:1px solid transparent;background:transparent;border-radius:7px;text-align:left;font-size:12px;font-weight:600;color:#9aaac0;transition:.2s}
+.nav button:hover{background:#ffffff08;color:#eef6ff}
+.nav button.active{background:linear-gradient(100deg,#183452a6,#1d294855);border-color:#85d7eb2c;color:#f4fbff}
+.nav button.active .nav-icon{color:var(--cyan)}
+.nav-icon{width:19px;text-align:center;font-size:16px;color:#8296b1}
+.sidebar-bottom{margin-top:auto}
+.env-box{padding:15px;border:1px solid var(--line);border-radius:8px;background:#0f1a2a}
+.env-top{display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:700;color:#d4e0ee}
+.env-pill{font:8px var(--mono);padding:5px 7px;border:1px solid #83cfe033;border-radius:4px;color:#8fd5e7}
+.env-box p{font-size:10px;line-height:1.7;color:#8192aa;margin:11px 0 0}
+.profile{display:flex;align-items:center;gap:11px;padding:17px 7px 0;margin-top:17px;border-top:1px solid var(--line)}
+.avatar{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#225779,#4a3d82);display:grid;place-items:center;font-size:11px;font-weight:700;border:1px solid #a6d8ef4a}
+.profile b{display:block;font-size:11px}.profile small{display:block;color:#768ba5;font:8px var(--mono);margin-top:4px}
+.main{min-width:0}
+.topbar{height:72px;padding:0 clamp(22px,3.2vw,50px);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:#09111edb;backdrop-filter:blur(16px);position:sticky;top:0;z-index:20}
+.crumb{font:9px var(--mono);color:#8294ad;letter-spacing:.12em;text-transform:uppercase}.crumb b{color:#e0eaf6;font-weight:400}
+.top-right{display:flex;align-items:center;gap:13px}.preview-badge{padding:7px 10px;border:1px solid #c6a47345;background:#221e1a;color:#d7bd98;border-radius:5px;font:8px var(--mono);letter-spacing:.08em}.clock{font:9px var(--mono);color:#8293a9}.menu-btn{display:none}
+.content{width:100%;max-width:1640px;margin:0 auto;padding:38px clamp(22px,3.2vw,50px) 70px}
+.view{display:none;animation:fade .25s ease}.view.active{display:block}@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:29px}
+.eyebrow{font:9px var(--mono);letter-spacing:.17em;text-transform:uppercase;color:var(--cyan)}
+h1{font-size:clamp(30px,3vw,42px);line-height:1.16;letter-spacing:-.055em;font-weight:700;margin:10px 0 10px}
+.page-head p{font-size:13px;line-height:1.8;color:var(--muted);max-width:700px;margin:0}
+.head-buttons{display:flex;gap:9px;flex-shrink:0}
+.btn{border:1px solid var(--line-strong);border-radius:6px;background:#142238;color:#dce9f7;padding:12px 16px;font-size:10px;font-weight:700;letter-spacing:.04em;transition:.2s}
+.btn:hover{border-color:#82d9e9;background:#1a3048}
+.btn.primary{background:linear-gradient(110deg,#8adce8,#93b7ff);color:#07121f;border:0;font-weight:800}
+.btn.primary:hover{filter:brightness(1.08);box-shadow:0 0 22px #72cbe64d}
+.btn.quiet{background:transparent;color:#a8b8cb}
+.command-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(310px,.72fr);gap:17px;align-items:stretch}
+.command-card{border:1px solid #79cfe545;border-radius:10px;background:linear-gradient(115deg,#132238,#10192b 66%,#191831);padding:25px 27px 19px;position:relative;overflow:hidden;box-shadow:0 18px 55px #0003}
+.command-card:after{content:"";position:absolute;right:-130px;top:-200px;width:390px;height:390px;border:1px solid #8bcde815;border-radius:50%;box-shadow:0 0 0 27px #8bcde808,0 0 0 55px #8bcde805;pointer-events:none}
+.command-heading{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;margin-bottom:17px}
+.command-heading h2{font-size:18px;letter-spacing:-.035em;margin:0;font-weight:700}
+.command-heading span{font:8px var(--mono);letter-spacing:.12em;color:#88a2bd;text-transform:uppercase}
+.command-input-wrap{position:relative;z-index:1;background:#08111f;border:1px solid #9bc9e53b;border-radius:7px;padding:9px}
+.command-input-wrap textarea{width:100%;min-height:95px;resize:vertical;background:transparent;border:0;outline:0;padding:12px;color:#eff8ff;font-size:13px;line-height:1.75}
+.command-input-wrap textarea::placeholder{color:#7187a2}
+.command-controls{display:flex;justify-content:space-between;align-items:center;padding:4px 3px 2px;gap:12px}
+.input-hint{font:8px var(--mono);color:#7188a2}
+.command-quick{position:relative;z-index:1;display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+.quick{border:1px solid #9bbddd27;background:#0d1929;border-radius:5px;color:#a8bfd5;padding:8px 11px;font-size:9px;font-weight:600;transition:.2s}
+.quick:hover{border-color:#7bcfdf;color:#e6fbff}
+.command-foot{position:relative;z-index:1;display:flex;justify-content:space-between;gap:12px;margin-top:17px;color:#748aa4;font:8px var(--mono);letter-spacing:.08em}
+.hermes-card{border:1px solid var(--line);border-radius:10px;background:linear-gradient(145deg,#121e31,#11162a);padding:22px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;min-height:238px}
+.hermes-card:before{content:"";position:absolute;right:-65px;top:-70px;width:240px;height:240px;background:radial-gradient(circle,#3b91c739,transparent 68%);pointer-events:none}
+.hermes-card-top{display:flex;justify-content:space-between;align-items:center;position:relative}
+.hermes-card-top span{font:8px var(--mono);letter-spacing:.12em;color:#91a9c3;text-transform:uppercase}
+.hermes-emblem{width:54px;height:54px;border-radius:17px;border:1px solid #80d7e64c;background:linear-gradient(145deg,#1e4b68,#252951);display:grid;place-items:center;font-size:24px;color:#b7f4fa;box-shadow:0 0 30px #4aaac52e}
+.hermes-card h2{font-size:21px;letter-spacing:-.045em;margin:23px 0 8px;position:relative}
+.hermes-card p{font-size:11px;line-height:1.75;color:#92a5bc;margin:0;max-width:270px;position:relative}
+.hermes-card-bottom{display:flex;justify-content:space-between;align-items:center;margin-top:18px;padding-top:15px;border-top:1px solid var(--line);font-size:9px;color:#b7c8d9}
+.status-line{display:flex;align-items:center;gap:7px;color:#a6d6c6}.status-line i{width:6px;height:6px;border-radius:50%;background:#88d7b4}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:17px 0}
+.stat{border:1px solid var(--line);background:#0d1624;border-radius:7px;padding:16px 18px}
+.stat span{display:block;font-size:10px;color:#8fa1b8}
+.stat b{display:block;font-size:22px;letter-spacing:-.05em;margin:7px 0 3px}
+.stat small{font-size:9px;color:#71849d}
+.section-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);gap:16px;margin-top:17px}
+.panel{border:1px solid var(--line);background:linear-gradient(145deg,#0f1928,#0b1320);border-radius:8px;overflow:hidden;min-width:0}
+.panel-head{padding:17px 19px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.panel-head h3{font-size:12px;font-weight:700;margin:0}
+.panel-head span{font:8px var(--mono);color:#7188a3;letter-spacing:.09em;text-transform:uppercase}
+.panel-body{padding:18px}
+.workflow{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.step{border:1px solid #ffffff12;background:#0a1422;padding:15px 12px;border-radius:6px;min-height:116px}
+.step-number{font:10px var(--mono);color:var(--cyan)}
+.step b{display:block;font-size:10px;margin:14px 0 6px}
+.step small{font-size:8px;line-height:1.6;color:#8497af;display:block}
+.team-list{display:grid;gap:4px}
+.team-row{display:flex;align-items:center;gap:12px;padding:9px 5px;border-bottom:1px solid #ffffff0c}
+.team-row:last-child{border-bottom:0}
+.team-icon{width:32px;height:32px;display:grid;place-items:center;background:#172a40;border:1px solid #8bcde52b;color:#9de4ee;border-radius:7px;font-size:14px}
+.team-row b{display:block;font-size:10px}.team-row small{display:block;font-size:8px;color:#8094ad;margin-top:4px}
+.team-row em{margin-left:auto;font:8px var(--mono);color:#718aa5;font-style:normal}
+.module-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+.module{position:relative;display:block;text-align:left;padding:18px;border:1px solid var(--line);background:linear-gradient(145deg,#101b2c,#0c1523);border-radius:7px;min-height:145px;transition:.2s}
+.module:hover{border-color:#79cfe36b;transform:translateY(-3px);background:#14243a}
+.module-icon{display:block;font-size:21px;color:#8fdae9;margin-bottom:15px}
+.module b{font-size:11px}.module p{font-size:9px;color:#8599b1;line-height:1.7;margin:7px 0 0}
+.module .arrow{position:absolute;right:16px;top:15px;color:#7f9cb7;font-size:14px}
+.note{font:8px/1.7 var(--mono);color:#71859d;margin-top:13px}
+.view-head{margin-bottom:24px}
+.view-head .eyebrow{font:9px var(--mono);color:var(--cyan);letter-spacing:.16em}
+.view-head h1{font-size:32px;margin:8px 0}
+.view-head p{font-size:12px;color:#93a4b9;line-height:1.8;max-width:740px;margin:0}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}
+.card{border:1px solid var(--line);border-radius:8px;background:#0f1a29;padding:20px;text-align:left;transition:.2s}
+.card:hover{border-color:#7bd2e16b;transform:translateY(-2px)}
+.card-icon{font-size:21px;color:#8edbe8}.card b{display:block;font-size:12px;margin:13px 0 8px}.card p{font-size:10px;color:#8fa1b7;line-height:1.75;margin:0}.card small{display:block;color:#7792ac;font:8px var(--mono);margin-top:14px}
+.agent-inspector{display:flex;justify-content:space-between;align-items:center;gap:16px;border:1px solid #82cfe52b;border-radius:7px;background:#111f30;padding:17px 19px;margin-top:16px}
+.agent-inspector small{font:8px var(--mono);color:#85d4e4;letter-spacing:.14em}.agent-inspector b{display:block;font-size:13px;margin:6px 0}.agent-inspector p{margin:0;color:#91a3b8;font-size:9px;line-height:1.7}.agent-tag{border:1px solid #8bd6e52b;border-radius:4px;padding:8px 10px;color:#a4dfeb;font:8px var(--mono);white-space:nowrap}
+.table-wrap{overflow:auto}.data-table{width:100%;border-collapse:collapse;min-width:590px}.data-table th{text-align:left;padding:15px 14px;border-bottom:1px solid var(--line);font:8px var(--mono);color:#7f94ac;letter-spacing:.1em;text-transform:uppercase}.data-table td{padding:15px 14px;border-bottom:1px solid #ffffff0d;font-size:9px;color:#c5d3e3}.data-table td small{display:block;color:#7e93ac;margin-top:4px;font-size:8px}.tag{border:1px solid #81d5e42e;color:#8cd9e7;padding:5px 8px;border-radius:4px;font:8px var(--mono);white-space:nowrap}
+.engineer-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.window{border:1px solid var(--line);background:#0a111c;border-radius:8px;overflow:hidden}
+.window-head{height:43px;background:#152235;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:7px;padding:0 14px}
+.window-head i{width:7px;height:7px;border-radius:50%;background:#728aa5}.window-head span{margin-left:9px;font:8px var(--mono);color:#91a6be}
+.tree{padding:20px;font:10px/2.35 var(--mono);color:#a0b4ca}.tree .indent{padding-left:20px;color:#778fa9}.tree .active{color:#90dbe9}
+.preview-area{padding:16px}.preview-page{min-height:245px;border:1px solid #9dc5e127;background:linear-gradient(140deg,#182e47,#171c3c);padding:20px;display:flex;flex-direction:column;justify-content:space-between}
+.preview-page small{font:8px var(--mono);color:#9adcea;letter-spacing:.16em}.preview-page strong{font-size:27px;line-height:1.17;letter-spacing:-.05em;max-width:280px}.preview-page strong em{color:#8fdbeb;font-style:normal}.preview-page span{font:8px var(--mono);color:#93a9c0}
+.actions{display:flex;gap:9px;margin-top:15px;flex-wrap:wrap}
+.factory-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}
+.factory-card{border:1px solid var(--line);border-radius:8px;background:#0f1a29;padding:21px}
+.factory-card .card-icon{font-size:22px}.factory-card h3{font-size:12px;margin:13px 0 7px}.factory-card p{font-size:9px;line-height:1.75;color:#8b9eb5;min-height:48px}.factory-card button{margin-top:9px}
+.control-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.control-card{border:1px solid var(--line);border-radius:8px;background:#0f1a29;padding:20px}
+.control-card h3{font-size:12px;margin:0 0 8px}.control-card p{font-size:9px;line-height:1.75;color:#8b9eb5;margin:0 0 17px}
+.control-row{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:13px}
+.control-row b{font-size:9px}.control-row small{display:block;color:#758aa4;font-size:8px;margin-top:4px}
+.switch{width:34px;height:19px;border-radius:20px;background:#27374d;border:1px solid #5b718b;position:relative;transition:.2s}.switch:before{content:"";position:absolute;top:3px;left:3px;width:11px;height:11px;border-radius:50%;background:#a1b0c0;transition:.2s}.switch.on{background:#174d61;border-color:#68cada}.switch.on:before{left:18px;background:#b3f1f5;box-shadow:0 0 8px #77d8e7}
+.toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;transition:.22s;background:#c3eaf0;color:#07131e;padding:12px 17px;border-radius:5px;font:9px var(--mono);z-index:90;box-shadow:0 10px 30px #0008}.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:1120px){.shell{grid-template-columns:225px minmax(0,1fr)}.command-layout{grid-template-columns:1fr}.hermes-card{min-height:175px}.section-grid{grid-template-columns:1fr}.module-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:760px){.shell{grid-template-columns:1fr}.sidebar{position:fixed;left:-270px;width:258px;transition:left .23s;box-shadow:18px 0 50px #0009}.sidebar.open{left:0}.topbar{height:59px;padding:0 14px}.menu-btn{display:inline-flex}.content{padding:23px 14px 48px}.page-head{flex-direction:column;align-items:flex-start}.head-buttons{width:100%}.head-buttons .btn{flex:1}.command-card{padding:20px 17px}.command-heading{align-items:flex-start;flex-direction:column;gap:7px}.command-input-wrap textarea{min-height:95px}.command-controls{align-items:stretch;flex-direction:column}.command-controls .btn{height:42px}.command-foot{flex-wrap:wrap}.stats{grid-template-columns:1fr 1fr}.stats .stat:last-child{grid-column:span 2}.workflow{grid-template-columns:1fr 1fr}.step:last-child{grid-column:span 2}.cards{grid-template-columns:1fr 1fr}.factory-grid{grid-template-columns:1fr 1fr}.engineer-grid{grid-template-columns:1fr}.control-grid{grid-template-columns:1fr}.top-right .clock{display:none}.view-head h1{font-size:28px}}
+@media(max-width:450px){.cards,.factory-grid{grid-template-columns:1fr}.module-grid{grid-template-columns:1fr 1fr}.command-quick{display:grid;grid-template-columns:1fr 1fr}.command-quick .quick{text-align:left}.hermes-card{min-height:185px}.stats .stat{padding:13px}.stats .stat b{font-size:19px}.agent-inspector{align-items:flex-start;flex-direction:column}.agent-tag{white-space:normal}.workflow{gap:6px}.step{padding:12px 10px;min-height:105px}.step b{font-size:9px}.head-buttons .btn{font-size:8px;padding:11px 8px}.top-right{gap:6px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar" id="sidebar">
+ <div class="brand"><div class="brand-mark">H<span>.</span></div><div class="brand-name">HERMES PRO<br>WET INTELLIGENCE</div></div>
+ <div class="nav-label">Ambiente de trabalho</div>
+ <nav class="nav" id="nav">
+  <button class="active" data-view="home"><span class="nav-icon">⌂</span>Visão geral</button>
+  <button data-view="missions"><span class="nav-icon">◈</span>Missões</button>
+  <button data-view="agents"><span class="nav-icon">✧</span>Agentes</button>
+  <button data-view="engineer"><span class="nav-icon">⌘</span>Site Engineer</button>
+  <button data-view="factory"><span class="nav-icon">▦</span>Fábrica digital</button>
+  <button data-view="controls"><span class="nav-icon">⛨</span>Autonomia e controle</button>
+ </nav>
+ <div class="sidebar-bottom">
+  <div class="env-box"><div class="env-top"><span>Ambiente de avaliação</span><span class="env-pill">PREVIEW</span></div><p>Interface independente. Sem conexão com o Hermes operacional nesta demonstração.</p></div>
+  <div class="profile"><div class="avatar">W</div><div><b>Workspace WET</b><small>VISUAL CONCEPT / 2026</small></div></div>
+ </div>
+</aside>
+<main class="main">
+ <header class="topbar"><div style="display:flex;align-items:center;gap:12px"><button id="menuBtn" class="btn quiet menu-btn" style="padding:8px 10px">☰</button><div class="crumb">WET SYSTEMS <span style="color:#50637e">/</span> <b id="crumb">VISÃO GERAL</b></div></div><div class="top-right"><span class="preview-badge">Prévia independente</span><span class="clock" id="clock">--:--:--</span></div></header>
+ <div class="content">
+  <section class="view active" data-panel="home">
+   <div class="page-head"><div><div class="eyebrow">HERMES PRO / COMMAND WORKSPACE</div><h1>O que vamos construir hoje?</h1><p>Converse com Hermes, delegue uma missão ou entre diretamente em uma das frentes de trabalho. Você define o objetivo; o Hermes organiza o caminho.</p></div><div class="head-buttons"><button class="btn" id="toAgents">Ver agentes</button><button class="btn primary" id="newMission">＋ Nova missão</button></div></div>
+   <div class="command-layout">
+    <div class="command-card"><div class="command-heading"><h2>Fale com Hermes</h2><span>COMANDO EM LINGUAGEM NATURAL</span></div>
+     <div class="command-input-wrap"><textarea id="command" placeholder="Ex.: Hermes, analise meu site, identifique o que precisa melhorar e prepare um plano seguro para executar..."></textarea><div class="command-controls"><span class="input-hint">Descreva o resultado que você espera.</span><button class="btn primary" id="sendCommand">Enviar comando ↗</button></div></div>
+     <div class="command-quick"><button class="quick" data-prompt="Analise a estrutura do meu site e identifique melhorias seguras.">Analisar meu site</button><button class="quick" data-prompt="Planeje uma automação para acompanhar processos e detectar falhas.">Criar automação</button><button class="quick" data-prompt="Desenhe uma solução conectada aos processos de uma empresa.">Criar sistema empresarial</button></div>
+     <div class="command-foot"><span>SIMULAÇÃO VISUAL · SEM CHAMADAS EXTERNAS</span><span>ENTER PARA ENVIAR</span></div>
+    </div>
+    <div class="hermes-card"><div class="hermes-card-top"><span>HERMES CHEFE / ORQUESTRADOR</span><div class="hermes-emblem">H</div></div><div><h2>Uma equipe. Um comando.</h2><p>Planejamento, especialistas e execução organizada em torno do resultado que você pediu.</p></div><div class="hermes-card-bottom"><span>Coordenação inteligente</span><span class="status-line"><i></i> Conceito</span></div></div>
+   </div>
+   <div class="stats"><div class="stat"><span>Agentes no ecossistema</span><b>07</b><small>Especialistas definidos no conceito</small></div><div class="stat"><span>Frentes de trabalho</span><b>06</b><small>Capacidades do Hermes Pro</small></div><div class="stat"><span>Publicação em produção</span><b>Protegida</b><small>Aprovação humana prevista</small></div></div>
+   <div class="section-grid">
+    <div class="panel"><div class="panel-head"><h3>Como uma missão acontece</h3><span>FLUXO DE TRABALHO</span></div><div class="panel-body"><div class="workflow"><div class="step"><span class="step-number">01</span><b>Compreender</b><small>Entender objetivo e contexto.</small></div><div class="step"><span class="step-number">02</span><b>Distribuir</b><small>Hermes Chefe delega etapas.</small></div><div class="step"><span class="step-number">03</span><b>Executar</b><small>Agentes trabalham no escopo.</small></div><div class="step"><span class="step-number">04</span><b>Auditar</b><small>Testar e reunir evidências.</small></div><div class="step"><span class="step-number">05</span><b>Entregar</b><small>Revisão e aprovação.</small></div></div><div class="note">Fluxo conceitual. Esta prévia não executa as etapas no backend.</div></div></div>
+    <div class="panel"><div class="panel-head"><h3>Equipe de especialistas</h3><span>TIME HERMES</span></div><div class="panel-body"><div class="team-list">
+     <div class="team-row"><div class="team-icon">✧</div><div><b>Hermes Chefe</b><small>Coordenação e planejamento</small></div><em>CORE</em></div>
+     <div class="team-row"><div class="team-icon">◌</div><div><b>Designer</b><small>Experiência e interface</small></div><em>DESIGN</em></div>
+     <div class="team-row"><div class="team-icon">▦</div><div><b>Factory</b><small>Construção de soluções</small></div><em>BUILD</em></div>
+     <div class="team-row"><div class="team-icon">⌁</div><div><b>Auditor</b><small>Qualidade e conformidade</small></div><em>QA</em></div>
+     <div class="team-row"><div class="team-icon">⟳</div><div><b>Sentinel</b><small>Monitoramento e resiliência</small></div><em>OPS</em></div>
+    </div></div></div>
+   </div>
+   <div class="module-grid">
+    <button class="module" data-open="engineer"><span class="arrow">↗</span><span class="module-icon">⌘</span><b>Site Engineer</b><p>Compreender, construir e evoluir sites e sistemas.</p></button>
+    <button class="module" data-open="factory"><span class="arrow">↗</span><span class="module-icon">▦</span><b>Fábrica digital</b><p>Criar produtos e soluções para empresas.</p></button>
+    <button class="module" data-open="agents"><span class="arrow">↗</span><span class="module-icon">✧</span><b>Rede de agentes</b><p>Especialistas coordenados por um Chefe.</p></button>
+    <button class="module" data-open="controls"><span class="arrow">↗</span><span class="module-icon">⛨</span><b>Autonomia segura</b><p>Limites, orçamento, memória e aprovação.</p></button>
+   </div>
+  </section>
+  <section class="view" data-panel="missions"><div class="view-head"><div class="eyebrow">OPERAÇÃO / ENTREGA</div><h1>Missões</h1><p>Acompanhe as missões criadas nesta sessão. No sistema conectado, esta área deve reunir histórico, agentes responsáveis, resultados e evidências de execução.</p></div><div class="panel"><div class="panel-head"><h3>Histórico de missões</h3><span>SESSÃO ATUAL</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Identificação</th><th>Objetivo</th><th>Responsável</th><th>Estado</th><th>Progresso</th></tr></thead><tbody id="missions"><tr><td colspan="5" style="color:#7589a2;padding:22px">Nenhuma missão simulada nesta sessão.</td></tr></tbody></table></div></div></section>
+  <section class="view" data-panel="agents"><div class="view-head"><div class="eyebrow">INTELIGÊNCIA / EQUIPE</div><h1>Agentes especializados</h1><p>Conheça os papéis do time previsto para o ecossistema Hermes. Selecione um especialista para ver sua função.</p></div><div class="cards" id="agentCards"></div><div class="agent-inspector"><div><small id="agentRole">COORDENAÇÃO / NÚCLEO</small><b id="agentName">Hermes Chefe</b><p id="agentDesc">Interpreta a missão, distribui etapas e consolida resultados.</p></div><span class="agent-tag" id="agentOutput">MISSION CONTROL</span></div></section>
+  <section class="view" data-panel="engineer"><div class="view-head"><div class="eyebrow">HERMES / ENGENHARIA DIGITAL</div><h1>Site Engineer</h1><p>Um ambiente de engenharia para compreender projetos, trabalhar em páginas e componentes, validar alterações e preparar prévias antes de publicar.</p></div><div class="engineer-grid"><div class="window"><div class="window-head"><i></i><i></i><i></i><span>EXPLORADOR DE PROJETO / CONCEITO</span></div><div class="tree">▾ HERMES-PRO<br><span class="indent">▾ frontend/</span><br><span class="indent">　▸ components/</span><br><span class="indent">　▸ pages/</span><br><span class="indent">　▸ services/</span><br><span class="indent">▾ backend/</span><br><span class="indent">　▸ agents/</span><br><span class="indent">　▸ orchestration/</span><br><span class="indent active">▸ tests/</span><br><br><span style="color:#6f86a2"># Estrutura meramente ilustrativa.</span></div></div><div class="window"><div class="window-head"><i></i><i></i><i></i><span>PRÉVIA / CONCEITO</span></div><div class="preview-area"><div class="preview-page"><small>WET / DIGITAL ENGINEERING</small><strong>Crie experiências<br>que <em>evoluem.</em></strong><span>Design · Engenharia · Inteligência</span></div></div></div></div><div class="actions"><button class="btn" id="inspect">Inspecionar estrutura (demo)</button><button class="btn primary" id="preview">Preparar prévia (demo) ↗</button></div><div class="note" id="engineerNote">Nenhum repositório foi acessado. Esta tela é apenas uma demonstração da experiência.</div></section>
+  <section class="view" data-panel="factory"><div class="view-head"><div class="eyebrow">WET / CONSTRUÇÃO DE SOLUÇÕES</div><h1>Fábrica digital</h1><p>Uma linha de criação para construir sites, ferramentas e sistemas conectados aos processos das empresas.</p></div><div class="factory-grid">
+   <div class="factory-card"><div class="card-icon">⌘</div><h3>Sites e portais</h3><p>Experiências web e áreas operacionais sob medida.</p><button class="btn" data-factory="um site ou portal">Criar briefing</button></div>
+   <div class="factory-card"><div class="card-icon">⟳</div><h3>Automações</h3><p>Rotinas, webhooks, filas e fluxos recorrentes.</p><button class="btn" data-factory="uma automação empresarial">Criar briefing</button></div>
+   <div class="factory-card"><div class="card-icon">◈</div><h3>Assistentes empresariais</h3><p>Agentes conectados a dados e tarefas autorizadas.</p><button class="btn" data-factory="um assistente empresarial">Criar briefing</button></div>
+   <div class="factory-card"><div class="card-icon">▤</div><h3>Painéis operacionais</h3><p>Indicadores, alertas, pendências e visibilidade.</p><button class="btn" data-factory="um painel operacional">Criar briefing</button></div>
+   <div class="factory-card"><div class="card-icon">⇄</div><h3>Integrações</h3><p>APIs, bancos de dados e plataformas de negócio.</p><button class="btn" data-factory="uma integração entre sistemas">Criar briefing</button></div>
+   <div class="factory-card"><div class="card-icon">⛨</div><h3>Auditoria técnica</h3><p>Testes, segurança, confiabilidade e monitoramento.</p><button class="btn" data-factory="uma auditoria técnica">Criar briefing</button></div>
+  </div></section>
+  <section class="view" data-panel="controls"><div class="view-head"><div class="eyebrow">GOVERNANÇA / AUTONOMIA</div><h1>Autonomia e controle</h1><p>O Hermes pode trabalhar de forma autônoma nas rotinas autorizadas, mas custos, produção e ações sensíveis permanecem sob controle.</p></div><div class="control-grid">
+   <div class="control-card"><h3>Proteção de orçamento</h3><p>Chamadas externas e serviços pagos bloqueados sem orçamento e autorização explícita.</p><div class="control-row"><div><b>Bloqueio de custos</b><small>Proteção visual desta prévia</small></div><button class="switch on" data-switch aria-label="Alternar bloqueio de custos"></button></div></div>
+   <div class="control-card"><h3>Publicação supervisionada</h3><p>Alterações precisam de revisão, testes e autorização antes de chegar à produção.</p><div class="control-row"><div><b>Aprovação humana</b><small>Deploy sob autorização</small></div><button class="switch on" data-switch aria-label="Alternar aprovação"></button></div></div>
+   <div class="control-card"><h3>Ambientes isolados</h3><p>Trabalho em branch e prévia separados para preservar as funcionalidades existentes.</p><div class="control-row"><div><b>Isolamento de mudanças</b><small>Produção preservada</small></div><button class="switch on" data-switch aria-label="Alternar isolamento"></button></div></div>
+   <div class="control-card"><h3>Memória operacional</h3><p>Decisões e correções podem orientar missões futuras com histórico revisável.</p><div class="control-row"><div><b>Memória do projeto</b><small>Conceito de funcionamento</small></div><button class="switch on" data-switch aria-label="Alternar memória"></button></div></div>
+  </div><div class="note">Os interruptores são demonstrativos e não alteram permissões ou configurações reais.</div></section>
+ </div>
+</main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function(){
+const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));
+const labels={home:"VISÃO GERAL",missions:"MISSÕES",agents:"AGENTES",engineer:"SITE ENGINEER",factory:"FÁBRICA DIGITAL",controls:"AUTONOMIA E CONTROLE"};
+const agents={
+chefe:{icon:"✧",role:"COORDENAÇÃO / NÚCLEO",name:"Hermes Chefe",desc:"Interpreta a intenção, desenha o plano de trabalho, distribui as etapas e consolida as entregas da equipe.",out:"MISSION CONTROL"},
+designer:{icon:"◌",role:"EXPERIÊNCIA / INTERFACE",name:"Designer",desc:"Trabalha identidade visual, hierarquia, navegação, acessibilidade e componentes de interface.",out:"DESIGN SYSTEM"},
+factory:{icon:"▦",role:"CONSTRUÇÃO / PRODUTO",name:"Factory",desc:"Transforma especificações em páginas, componentes, ferramentas e soluções digitais modulares.",out:"BUILD PIPELINE"},
+executor:{icon:"⟳",role:"OPERAÇÃO / AUTOMAÇÃO",name:"Executor",desc:"Conduz tarefas autorizadas, conecta etapas e registra resultados, exceções e pendências.",out:"TASK EXECUTION"},
+auditor:{icon:"⌁",role:"QUALIDADE / VALIDAÇÃO",name:"Auditor",desc:"Verifica requisitos, testes, riscos e evidências antes de recomendar a entrega.",out:"QUALITY GATE"},
+analyst:{icon:"⌖",role:"INTELIGÊNCIA / DADOS",name:"Analyst",desc:"Investiga dados e processos, identifica padrões e fundamenta diagnósticos e recomendações.",out:"INSIGHT ENGINE"},
+sentinel:{icon:"⛨",role:"MONITORAMENTO / RESILIÊNCIA",name:"Sentinel",desc:"Observa eventos autorizados, detecta anomalias e prepara diagnósticos de incidentes.",out:"WATCHTOWER"}
+};
+let missionNumber=0,working=false,runTimer=null;
+function notify(message){const t=$("#toast");t.textContent=message;t.classList.add("show");clearTimeout(window.__hermesToast);window.__hermesToast=setTimeout(()=>t.classList.remove("show"),2400)}
+function show(view){$$(".view").forEach(x=>x.classList.toggle("active",x.dataset.panel===view));$$("[data-view]").forEach(x=>x.classList.toggle("active",x.dataset.view===view));$("#crumb").textContent=labels[view]||view.toUpperCase();$("#sidebar").classList.remove("open");window.scrollTo({top:0,behavior:"smooth"})}
+$("#nav").addEventListener("click",e=>{const b=e.target.closest("[data-view]");if(b)show(b.dataset.view)});
+$$("[data-open]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.open)));
+$("#menuBtn").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
+$("#toAgents").addEventListener("click",()=>show("agents"));
+$("#newMission").addEventListener("click",()=>{$("#command").focus();window.scrollTo({top:0,behavior:"smooth"})});
+$$("[data-prompt]").forEach(b=>b.addEventListener("click",()=>{$("#command").value=b.dataset.prompt;$("#command").focus()}));
+function selectAgent(k){const a=agents[k];$("#agentRole").textContent=a.role;$("#agentName").textContent=a.name;$("#agentDesc").textContent=a.desc;$("#agentOutput").textContent=a.out}
+$("#agentCards").innerHTML=Object.keys(agents).map(k=>{const a=agents[k];return '<button class="card" data-agent="'+k+'"><span class="card-icon">'+a.icon+'</span><b>'+a.name+'</b><p>'+a.desc+'</p><small>'+a.out+'</small></button>'}).join("");
+$("#agentCards").addEventListener("click",e=>{const b=e.target.closest("[data-agent]");if(b){selectAgent(b.dataset.agent);notify("Agente selecionado: "+agents[b.dataset.agent].name)}});
+function simulateMission(){
+ const command=$("#command").value.trim();if(!command){notify("Escreva um comando para simular uma missão.");$("#command").focus();return}if(working){notify("A simulação atual ainda está em andamento.");return}
+ working=true;missionNumber++;const id="DEMO-"+String(missionNumber).padStart(3,"0");show("missions");const tbody=$("#missions");if(tbody.querySelector("td[colspan]"))tbody.innerHTML="";
+ const tr=document.createElement("tr");tr.innerHTML="<td></td><td></td><td>Hermes Chefe + agentes</td><td><span class='tag'>PLANEJANDO</span></td><td class='progress'>0%</td>";tr.children[0].textContent=id;tr.children[1].textContent=command;tbody.prepend(tr);
+ const phases=[["PLANEJANDO",20],["DISTRIBUINDO",40],["EXECUTANDO (DEMO)",68],["VALIDANDO",90],["CONCLUÍDA (DEMO)",100]];let i=0;
+ function advance(){const p=phases[i];tr.children[3].innerHTML='<span class="tag">'+p[0]+'</span>';tr.querySelector(".progress").textContent=p[1]+"%";if(i<phases.length-1){i++;runTimer=setTimeout(advance,780)}else{working=false;runTimer=null;notify("Simulação concluída. Nenhuma ação real foi executada.")}}
+ runTimer=setTimeout(advance,350);
+}
+$("#sendCommand").addEventListener("click",simulateMission);$("#command").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();simulateMission()}});
+$$("[data-factory]").forEach(b=>b.addEventListener("click",()=>{$("#command").value="Planeje "+b.dataset.factory+" para uma empresa, definindo escopo, agentes e validação.";show("home");$("#command").focus();notify("Briefing preparado no campo de comando.")}));
+$$("[data-switch]").forEach(b=>b.addEventListener("click",()=>{b.classList.toggle("on");notify("Aparência do controle alterada. Nenhuma configuração real foi modificada.")}));
+$("#inspect").addEventListener("click",()=>{$("#engineerNote").textContent="Demonstração: a inspeção avaliaria páginas, componentes, rotas, serviços, agentes, APIs e testes. Nenhum repositório foi acessado.";notify("Inspeção conceitual exibida.")});
+$("#preview").addEventListener("click",()=>{$("#engineerNote").textContent="Demonstração: uma prévia real exige branch isolada, build, testes e publicação em ambiente de preview. Nada foi alterado ou publicado.";notify("Prévia ilustrativa preparada.")});
+$("#clock").textContent=new Date().toLocaleTimeString("pt-BR",{hour12:false});setInterval(()=>$("#clock").textContent=new Date().toLocaleTimeString("pt-BR",{hour12:false}),1000);
+})();
+</script>
+</body></html>
