@@ -9,7 +9,7 @@ async function request(base, path, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const target = base.includes("?path=") ? `${base}${encodeURIComponent(String(path || "").replace(/^\\/+/, ""))}` : base + path;
+    const target = base.includes("?path=") ? `${base}${encodeURIComponent(String(path || "").replace(/^\/+/, ""))}` : base + path;
     const response = await fetch(target, { ...fetchOptions, headers, signal: controller.signal });
     const text = await response.text();
     let body = {};
