@@ -1,53 +1,19 @@
 const DIRECT_API = import.meta.env?.VITE_API_URL || "https://hermes-pro-api-commercial.onrender.com";
-const PROXY_API = "";
-
-// The private API key exists only in this page's JavaScript memory.
-let adminToken = "";
-let warmupPromise = null;
-export function warmApi() {
-  if (!warmupPromise) warmupPromise = fetch(DIRECT_API + "/health", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { warmupPromise = null; });
-  return warmupPromise;
-}
-
-export function setAdminToken(value) {
-  adminToken = String(value || "").trim();
-}
-
-export function clearAdminToken() {
-  adminToken = "";
-}
-
-export function hasAdminToken() {
-  return Boolean(adminToken);
-}
-
-function getAdminToken() {
-  return adminToken;
-}
+const PROXY_API = "/api/hermes?path=";
 
 async function request(base, path, options = {}) {
   const { timeoutMs = 15000, ...fetchOptions } = options;
   const headers = { ...(fetchOptions.headers || {}) };
-  const needsAdminToken = path.startsWith("/api/v1/")
-    && path !== "/api/v1/webhooks/hotmart";
   if (fetchOptions.body !== undefined && fetchOptions.body !== null && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
-  if (needsAdminToken) {
-    const token = getAdminToken();
-    if (!token) throw new Error("Acesso privado não informado. Digite a chave configurada em HERMES_API_KEY no Render.");
-    headers["X-Hermes-API-Key"] = token;
-  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(base + path, { ...fetchOptions, headers, signal: controller.signal });
+    const target = base.includes("?path=") ? `${base}${encodeURIComponent(String(path || "").replace(/^\/+/, ""))}` : base + path;
+    const response = await fetch(target, { ...fetchOptions, headers, signal: controller.signal });
     const text = await response.text();
     let body = {};
     try { body = text ? JSON.parse(text) : {}; } catch { body = { detail: text }; }
-    if (response.status === 401 && needsAdminToken) {
-      clearAdminToken();
-      throw new Error("A chave de acesso foi rejeitada. Confira HERMES_API_KEY no Render e tente novamente.");
-    }
     if (!response.ok) {
       const error = new Error(body.detail || ("HTTP " + response.status));
       error.status = response.status;
@@ -66,7 +32,7 @@ async function request(base, path, options = {}) {
 }
 
 export async function call(path, options = {}) {
-  const bases = import.meta.env?.DEV ? [DIRECT_API] : [PROXY_API, DIRECT_API].filter(Boolean);
+  const bases = import.meta.env?.DEV ? [DIRECT_API] : [PROXY_API];
   let lastError;
   for (const base of bases) {
     try { return await request(base, path, options); } catch (error) { lastError = error; }
