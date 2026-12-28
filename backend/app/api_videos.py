@@ -213,18 +213,32 @@ async def upload_video_private(video_id: str) -> dict[str, Any]:
     )
     if existing and existing[0].get("status") in {"pending", "running", "retrying"}:
         return {"status": existing[0]["status"], "job_id": existing[0]["id"]}
-    job = await db.insert(
-        "hermes_jobs",
-        _new_job_values(
-            job_idempotency_key=job_key,
-            payload={
-                "video_id": video_id,
-                "action": "upload_private",
-                "aspect_ratio": row.get("aspect_ratio") or "16:9",
+    upload_payload = {
+        "video_id": video_id,
+        "action": "upload_private",
+        "aspect_ratio": row.get("aspect_ratio") or "16:9",
+    }
+    if existing:
+        job = await db.update(
+            "hermes_jobs",
+            {
+                "status": "pending",
+                "attempts": 0,
+                "error_message": None,
+                "payload": upload_payload,
+                "updated_at": now,
             },
-            now=now,
-        ),
-    )
+            where={"id": f"eq.{existing[0]['id']}"},
+        )
+    else:
+        job = await db.insert(
+            "hermes_jobs",
+            _new_job_values(
+                job_idempotency_key=job_key,
+                payload=upload_payload,
+                now=now,
+            ),
+        )
     await db.update(
         "hermes_video_assets",
         {"status": "queued", "error_message": None, "updated_at": now},
