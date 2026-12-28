@@ -146,7 +146,7 @@ async def require_private_api_key(request: Request, call_next):
     }
     if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/entrega/"):
         return await call_next(request)
-    expected = settings.hermes_api_key or ""
+    expected = settings.hermes_api_proxy_secret or ""
     supplied = request.headers.get("X-Hermes-API-Key", "")
     if not expected:
         return JSONResponse({"detail": "Private API access is not configured."}, status_code=503)
