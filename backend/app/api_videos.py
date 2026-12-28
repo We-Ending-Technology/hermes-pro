@@ -122,10 +122,7 @@ async def list_videos() -> dict[str, Any]:
             row = await _refresh_processing(db, row)
             rows[index] = row
             refreshed += 1
-        youtube_id = row.get("youtube_video_id")
-        row["youtube_url"] = f"https://www.youtube.com/watch?v={youtube_id}" if youtube_id else None
-        row["preview_url"] = f"/api/v1/videos/{row['id']}/file" if row.get("video_path") else None
-    return {"items": rows}
+    return {"items": [_public_video(row) for row in rows]}
 
 
 @router.post("", status_code=202)
@@ -142,7 +139,7 @@ async def create_video(request: CreateVideoRequest) -> dict[str, Any]:
     )
     if existing:
         row = existing[0]
-        return {"status": row.get("status"), "video": row, "reused": True}
+        return {"status": row.get("status"), "video": _public_video(row), "reused": True}
 
     now = datetime.now(timezone.utc).isoformat()
     video_id = str(uuid4())
@@ -191,12 +188,12 @@ async def create_video(request: CreateVideoRequest) -> dict[str, Any]:
     except Exception:
         # The durable job row remains pending and the worker's recovery scan will enqueue it.
         logger.exception("video job persisted but immediate queue notification failed job=%s", job["id"])
-    return {"status": "queued", "video": asset, "job_id": job["id"], "reused": False}
+    return {"status": "queued", "video": _public_video(asset), "job_id": job["id"], "reused": False}
 
 
 @router.get("/{video_id}")
 async def get_video(video_id: str) -> dict[str, Any]:
-    return await _get_video(video_id)
+    return _public_video(await _get_video(video_id))
 
 
 @router.get("/{video_id}/file")
@@ -315,4 +312,4 @@ async def publish_video(video_id: str) -> dict[str, Any]:
         },
         where={"id": f"eq.{video_id}"},
     )
-    return {"status": "published", "video": updated, "youtube_url": result["youtube_url"]}
+    return {"status": "published", "video": _public_video(updated), "youtube_url": result["youtube_url"]}
