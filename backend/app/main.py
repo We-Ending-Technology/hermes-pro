@@ -136,6 +136,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title=settings.app_name, version="0.5.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None, telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False})
 
+@app.exception_handler(SupabaseError)
+async def handle_supabase_unavailable(request: Request, exc: SupabaseError):
+    logger.warning("Supabase dependency failed path=%s error=%s", request.url.path, str(exc)[:300])
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Banco de dados temporariamente indisponível; a operação não foi concluída."},
+    )
+
+
 
 @app.middleware("http")
 async def require_private_api_key(request: Request, call_next):
