@@ -103,9 +103,10 @@ async def list_videos() -> dict[str, Any]:
         params={"select": "*", "order": "created_at.desc", "limit": "30"},
     )
     refreshed = 0
-    for row in rows:
+    for index, row in enumerate(rows):
         if row.get("status") == "processing" and refreshed < 3:
             row = await _refresh_processing(db, row)
+            rows[index] = row
             refreshed += 1
         youtube_id = row.get("youtube_video_id")
         row["youtube_url"] = f"https://www.youtube.com/watch?v={youtube_id}" if youtube_id else None
