@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     hermes_api_proxy_secret: str | None = Field(default=None, validation_alias="HERMES_API_PROXY_SECRET")
     telegram_bot_token: str | None = Field(default=None, validation_alias="TELEGRAM_BOT_TOKEN")
     telegram_chat_id: str | None = Field(default=None, validation_alias="TELEGRAM_CHAT_ID")
+    youtube_client_id: str | None = Field(default=None, validation_alias="YOUTUBE_CLIENT_ID")
+    youtube_client_secret: str | None = Field(default=None, validation_alias="YOUTUBE_CLIENT_SECRET")
+    youtube_redirect_uri: str | None = Field(default=None, validation_alias="YOUTUBE_REDIRECT_URI")
+    youtube_expected_email: str = Field(default="projetoviral2@gmail.com", validation_alias="YOUTUBE_EXPECTED_EMAIL")
 
     @field_validator("autonomy_interval_seconds")
     @classmethod

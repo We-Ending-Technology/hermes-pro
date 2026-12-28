@@ -19,6 +19,7 @@ from .agents.orchestrator import SPECIALISTS
 from .agents.specialist import ChiefAgent, SpecialistAgent
 from .api_commercial import router as commercial_router
 from .api_kiwify import router as kiwify_api_router, client as kiwify_api_client
+from .api_youtube import router as youtube_router
 from .core.config import get_settings
 from .db.supabase import SupabaseREST, SupabaseError
 from .queue import JobQueue
@@ -143,6 +144,8 @@ async def require_private_api_key(request: Request, call_next):
         "/api/v1/webhooks/kiwify",
         "/api/v1/webhooks/kiwify/test",
         "/api/v1/webhooks/shopify",
+        "/api/youtube/oauth/start",
+        "/api/youtube/oauth/callback",
     }
     if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/entrega/"):
         return await call_next(request)
@@ -169,6 +172,7 @@ app.add_middleware(
 
 app.include_router(commercial_router)
 app.include_router(kiwify_api_router)
+app.include_router(youtube_router)
 app.include_router(covers_router)
 app.include_router(ebook_delivery_router)
 
