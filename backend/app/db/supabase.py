@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import ssl
 from datetime import date, datetime
@@ -117,7 +118,12 @@ class SupabaseREST:
                 ssl_value: Any = ssl_mode
                 if ssl_mode in {"verify-ca", "verify-full"}:
                     ssl_value = ssl.create_default_context()
+                async def init_connection(connection):
+                    await connection.set_type_codec("json", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
+                    await connection.set_type_codec("jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
+
                 self._pool = await asyncpg.create_pool(
+                    init=init_connection,
                     host=parts.hostname,
                     port=parts.port or 5432,
                     user=unquote(parts.username or ""),
