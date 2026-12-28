@@ -1092,6 +1092,7 @@ async def run(queue_instance: JobQueue | None = None) -> None:
     finally:
         if owns_queue:
             await queue.close()
+        await store.db.close()
 
 if __name__ == "__main__":
     try:
