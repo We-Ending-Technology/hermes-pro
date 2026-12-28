@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     shopify_store_domain: str | None = Field(default=None, validation_alias="SHOPIFY_STORE_DOMAIN")
     shopify_webhook_secret: str | None = Field(default=None, validation_alias="SHOPIFY_WEBHOOK_SECRET")
     hermes_public_api_url: str = Field(default="https://hermes-pro-api-commercial.onrender.com", validation_alias="HERMES_PUBLIC_API_URL")
-    hermes_api_key: str | None = Field(default=None, validation_alias="HERMES_API_KEY")
+    hermes_api_proxy_secret: str | None = Field(default=None, validation_alias="HERMES_API_PROXY_SECRET")
     telegram_bot_token: str | None = Field(default=None, validation_alias="TELEGRAM_BOT_TOKEN")
     telegram_chat_id: str | None = Field(default=None, validation_alias="TELEGRAM_CHAT_ID")
 
