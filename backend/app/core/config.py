@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     database_url: str = Field(default="", validation_alias="DATABASE_URL")
     ai_provider: str = Field(default="stub", validation_alias="AI_PROVIDER")
     ai_fallback_provider: str = Field(default="openai", validation_alias="AI_FALLBACK_PROVIDER")
+    ai_free_tier_only: bool = Field(default=False, validation_alias="AI_FREE_TIER_ONLY")
     ai_api_key: str | None = Field(default=None, validation_alias="AI_API_KEY")
     openai_api_key: str | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     openai_chat_model: str = Field(default="gpt-6-luna", validation_alias="OPENAI_CHAT_MODEL")
