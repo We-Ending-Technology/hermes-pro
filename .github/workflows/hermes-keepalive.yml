@@ -22,7 +22,7 @@ jobs:
           health_response="$(curl --silent --show-error --max-time 60 -w '\n%{http_code}' https://hermes-pro-youtube-api.onrender.com/health 2>&1)"
           health_code="${health_response##*$'\n'}"
           health_body="${health_response%$'\n'*}"
-          ready_response="$(curl --silent --show-error --max-time 60 -w '\n%{http_code}' https://hermes-pro-youtube-api.onrender.com/ready 2>&1)"
+          ready_response="$(curl --silent --show-error --max-time 60 -w '\n%{http_code}' https://hermes-pro-youtube-api.onrender.com/ready-v2 2>&1)"
           ready_code="${ready_response##*$'\n'}"
           ready_body="${ready_response%$'\n'*}"
           ok=false
