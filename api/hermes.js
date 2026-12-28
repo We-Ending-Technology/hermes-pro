@@ -1,5 +1,8 @@
 const ALLOWED_METHODS = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"]);
 const PUBLIC_PATHS = new Set(["/", "/health", "/ready", "/time"]);
+const ALLOWED_API_HOSTS = new Set([
+  "hermes-pro-youtube-api.onrender.com",
+]);
 
 export const config = {
   api: { bodyParser: false },
@@ -35,7 +38,7 @@ export default async function handler(req, res) {
   } catch {
     return res.status(503).json({ detail: "Private API upstream is invalid." });
   }
-  if (origin.protocol !== "https:" || origin.hostname !== "hermes-pro-api-commercial.onrender.com") {
+  if (origin.protocol !== "https:" || !ALLOWED_API_HOSTS.has(origin.hostname)) {
     return res.status(503).json({ detail: "Private API upstream is not allowed." });
   }
 
