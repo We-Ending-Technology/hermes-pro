@@ -3,6 +3,8 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from ..core.config import get_settings
+
 
 def _amount(value: Any) -> Decimal:
     if value is None:
@@ -54,6 +56,19 @@ async def get_ai_budget_status(db: Any) -> dict[str, Any]:
     if row.get("kill_switch") is True:
         reason = "kill_switch"
         message = "Kill switch ativo; chamadas externas de IA bloqueadas."
+        allowed = False
+    elif (
+        get_settings().ai_free_tier_only
+        and get_settings().ai_provider.strip().lower() == "gemini"
+        and get_settings().gemini_model.strip() == "gemini-3.1-flash-lite"
+        and get_settings().ai_fallback_provider.strip().lower() in {"", "none"}
+    ):
+        reason = "free_tier_only"
+        message = "Gemini Flash-Lite em modo exclusivamente gratuito; fallback pago desativado. A quota do projeto é aplicada pelo Google."
+        allowed = True
+    elif get_settings().ai_free_tier_only:
+        reason = "free_tier_policy_violation"
+        message = "Modo gratuito exige Gemini 3.1 Flash-Lite e nenhum provedor de fallback."
         allowed = False
     elif ai_budget <= 0 or total_budget <= 0:
         reason = "zero_budget"
