@@ -1,3 +1,10 @@
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hermes_runtime') THEN
+        CREATE ROLE hermes_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+    END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS public.hermes_video_assets (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     job_id uuid NOT NULL UNIQUE REFERENCES public.hermes_jobs(id) ON DELETE CASCADE,
