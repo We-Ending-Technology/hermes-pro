@@ -150,7 +150,7 @@ async def handle_supabase_unavailable(request: Request, exc: SupabaseError):
 async def require_private_api_key(request: Request, call_next):
     # Browser UI remains passwordless. Only the Vercel server-side proxy holds this key.
     public_paths = {
-        "/", "/health", "/ready", "/time",
+        "/", "/health", "/ready", "/ready-v2", "/time",
         "/api/v1/webhooks/hotmart",
         "/api/v1/webhooks/kiwify",
         "/api/v1/webhooks/kiwify/test",
@@ -240,6 +240,42 @@ async def root(): return {"status":"ok","service":"hermes-pro-api","version":"0.
 async def server_time():
     """Expose authoritative UTC time; clients render it in America/Sao_Paulo."""
     return {"utc": datetime.now(timezone.utc).isoformat(), "timezone": "America/Sao_Paulo"}
+
+
+@app.get("/ready-v2")
+async def readiness_v2():
+    """Uncached, explicit readiness for the current API, database, queue and AI configuration."""
+    try:
+        database_ready = bool(await db.health())
+    except Exception:
+        logger.warning("readiness-v2 database probe failed", exc_info=True)
+        database_ready = False
+    try:
+        queue_ready = bool(await queue.redis.ping())
+    except Exception:
+        queue_ready = False
+    provider = (settings.ai_provider or "stub").strip().lower()
+    ai_ready = (
+        provider == "gemini" and bool(settings.gemini_api_key)
+    ) or (
+        provider == "openai" and bool(settings.openai_api_key)
+    )
+    checks = {
+        "api": "ok",
+        "database": "ok" if database_ready else "error",
+        "queue": "ok" if queue_ready else "error",
+        "queue_backend": queue.backend,
+        "ai": "ok" if ai_ready else "not_configured",
+        "ai_provider": provider,
+        "embedded_worker_enabled": settings.embedded_worker_enabled,
+    }
+    ready = database_ready and queue_ready and ai_ready
+    body = {
+        "status": "ready" if ready else "degraded",
+        "service": "hermes-pro-api",
+        "checks": checks,
+    }
+    return body if ready else JSONResponse(status_code=503, content=body)
 
 @app.get("/health", response_model=HealthResponse)
 async def health(): return HealthResponse(status="ok", service="hermes-pro-api", environment=settings.app_env)

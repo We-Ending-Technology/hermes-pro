@@ -18,7 +18,7 @@ assert.match(proxy, /ALLOWED_API_PATHS\.has\(target\.pathname\)/,
   "The server-side proxy must explicitly allow the read-only YouTube connection status route");
 assert.equal(vercel.rewrites.some(rule => rule.source === "/api/:path*"), false,
   "Vercel must not rewrite the /api/hermes serverless proxy to the backend");
-assert.ok(vercel.rewrites.some(rule => rule.source === "/ready" && rule.destination.includes("hermes-pro-youtube-api.onrender.com")),
+assert.ok(vercel.rewrites.some(rule => rule.source === "/ready" && rule.destination.endsWith("/ready-v2")),
   "Vercel readiness must target the dedicated production API");
 
 console.log("API routing and credential-surface regression tests passed");

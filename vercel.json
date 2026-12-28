@@ -10,7 +10,7 @@
     },
     {
       "source": "/ready",
-      "destination": "https://hermes-pro-youtube-api.onrender.com/ready"
+      "destination": "https://hermes-pro-youtube-api.onrender.com/ready-v2"
     },
     {
       "source": "/time",

@@ -1,5 +1,5 @@
 const ALLOWED_METHODS = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"]);
-const PUBLIC_PATHS = new Set(["/", "/health", "/ready", "/time"]);
+const PUBLIC_PATHS = new Set(["/", "/health", "/ready", "/ready-v2", "/time"]);
 const ALLOWED_API_PATHS = new Set(["/api/youtube/connection/status"]);
 const ALLOWED_API_HOSTS = new Set([
   "hermes-pro-youtube-api.onrender.com",
