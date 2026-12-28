@@ -1,5 +1,6 @@
 const ALLOWED_METHODS = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"]);
 const PUBLIC_PATHS = new Set(["/", "/health", "/ready", "/time"]);
+const ALLOWED_API_PATHS = new Set(["/api/youtube/connection/status"]);
 const ALLOWED_API_HOSTS = new Set([
   "hermes-pro-youtube-api.onrender.com",
 ]);
@@ -54,7 +55,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ detail: "Invalid upstream path." });
   }
 
-  const allowedPath = PUBLIC_PATHS.has(target.pathname) || target.pathname.startsWith("/api/v1/");
+  const allowedPath = PUBLIC_PATHS.has(target.pathname) || target.pathname.startsWith("/api/v1/") || ALLOWED_API_PATHS.has(target.pathname);
   if (!allowedPath || target.origin !== origin.origin) {
     return res.status(404).json({ detail: "Not found." });
   }

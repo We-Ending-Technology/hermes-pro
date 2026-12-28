@@ -497,6 +497,14 @@ function Agents() {
 function Automation({ jobs }) { const active = useMemo(() => jobs.filter(j => ["pending", "running", "retrying"].includes(j.status)).length, [jobs]); return <Page title="Automação" sub="Visão operacional da fila e do worker."><div className="metric-grid"><Metric label="Jobs ativos" value={active}/><Metric label="Jobs totais" value={jobs.length}/></div><Empty text="A execução automática ocorre no worker; este painel não finge agendamentos que ainda não existem no backend." /></Page>; }
 function Logs({ jobs }) { return <Page title="Logs" sub="Eventos de jobs retornados pelo backend."><div className="job-list">{jobs.map(j => <div className="panel" key={j.id}><strong>{j.status}</strong><p>{j.id}</p><small>{j.error_message || "sem erro"}</small></div>)}</div></Page>; }
 function WETGuide() {
+  const [youtubeStatus, setYoutubeStatus] = useState({ loading: true, connected: false });
+  useEffect(() => {
+    let active = true;
+    call("/api/youtube/connection/status")
+      .then(data => { if (active) setYoutubeStatus({ loading: false, ...data }); })
+      .catch(error => { if (active) setYoutubeStatus({ loading: false, connected: false, error: error.message }); });
+    return () => { active = false; };
+  }, []);
   const cards = [
     ["01 · Direção WET", "Hermes Chefe coordena prioridades, delega tarefas, exige evidências e mantém o orçamento bloqueado por padrão."],
     ["02 · Pesquisa comercial", "Radar compara demanda, concorrência, intenção de compra, monetização, dificuldade de produção, sazonalidade e risco de direitos. Nenhum nicho é escolhido só por volume de buscas."],
@@ -516,8 +524,9 @@ function WETGuide() {
   return <Page title="WET · Guia Mestre de Operação" sub="Documento principal de trabalho: arquitetura, dependências, critérios de conclusão e evolução controlada do Hermes.">
     <div className="hero"><div><K>WET / OPERATING BLUEPRINT</K><h2>Uma operação. Uma fonte de verdade.</h2><p>O Chefe coordena; especialistas executam; o Auditor valida; o sistema registra evidências. Nenhum recurso é marcado como concluído sem teste real.</p><span className="job-status">MODO FREE-ONLY · GASTOS BLOQUEADOS</span></div><div className="hero-orbit"><div className="orbit-center">WET<span>OPS</span></div><div className="orbit-dot dot-one">✦</div><div className="orbit-dot dot-two">↗</div><div className="orbit-dot dot-three">◎</div></div></div>
     <div className="panel">
-      <div className="panel-title"><strong>Conexão do canal YouTube</strong><span className="job-status pending">AGUARDANDO CREDENCIAIS</span></div>
-      <p>O backend OAuth já está publicado em serviço separado. Depois de cadastrar as credenciais Google e a chave privada do Supabase nas variáveis protegidas do Render, use o botão abaixo para autorizar somente a conta proprietária do canal.</p>
+      <div className="panel-title"><strong>Conexão do canal YouTube</strong><span className="job-status">{youtubeStatus.loading ? "VERIFICANDO" : youtubeStatus.connected ? "CONECTADO" : "NÃO CONECTADO"}</span></div>
+      <p>As credenciais de integração permanecem somente no servidor. O Hermes consulta a conexão real da conta e não solicita segredos nesta interface.</p>
+      {youtubeStatus.connected ? <p>Conta: <b>{youtubeStatus.google_email}</b> · Canal: <b>{youtubeStatus.channel_title || youtubeStatus.channel_id}</b></p> : <p>{youtubeStatus.error ? `Estado da conexão indisponível: ${youtubeStatus.error}` : "Nenhum canal conectado foi confirmado pelo backend."}</p>}
       <a className="primary" href="https://hermes-pro-youtube-api.onrender.com/api/youtube/oauth/start" target="_blank" rel="noreferrer">Conectar canal YouTube com Google ↗</a>
       <p className="panel-note">A autorização não publica vídeos. Os uploads de teste permanecerão privados; nenhuma credencial é solicitada ou exibida nesta página.</p>
     </div>
