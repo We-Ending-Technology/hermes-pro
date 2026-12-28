@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from .core.config import get_settings
@@ -34,6 +34,32 @@ def _runtime() -> tuple[SupabaseREST, JobQueue]:
     return _db, _queue
 
 
+async def _refresh_processing(db: SupabaseREST, row: dict[str, Any]) -> dict[str, Any]:
+    if row.get("status") != "processing" or not row.get("youtube_video_id"):
+        return row
+    try:
+        updated = row.get("updated_at")
+        last_update = datetime.fromisoformat(str(updated).replace("Z", "+00:00")) if updated else datetime.min.replace(tzinfo=timezone.utc)
+        if last_update.tzinfo is None:
+            last_update = last_update.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - last_update < timedelta(seconds=60):
+            return row
+        processing = await get_video_processing_status(str(row["youtube_video_id"]))
+        status = str(processing.get("processing_status") or "unknown")
+        values: dict[str, Any] = {
+            "youtube_processing_status": status,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if status == "succeeded":
+            values.update({"status": "uploaded_private", "privacy_status": "private", "error_message": None})
+        elif status in {"failed", "terminated"}:
+            values.update({"status": "failed", "error_message": str(processing.get("failure_reason") or status)})
+        return await db.update("hermes_video_assets", values, where={"id": f"eq.{row['id']}"})
+    except Exception:
+        logger.exception("could not refresh YouTube processing status video=%s", row.get("id"))
+        return row
+
+
 async def _get_video(video_id: str) -> dict[str, Any]:
     db, _ = _runtime()
     rows = await db.select(
@@ -42,7 +68,7 @@ async def _get_video(video_id: str) -> dict[str, Any]:
     )
     if not rows:
         raise HTTPException(status_code=404, detail="Vídeo não encontrado.")
-    row = rows[0]
+    row = await _refresh_processing(db, rows[0])
     youtube_id = row.get("youtube_video_id")
     row["youtube_url"] = f"https://www.youtube.com/watch?v={youtube_id}" if youtube_id else None
     row["preview_url"] = f"/api/v1/videos/{video_id}/file" if row.get("video_path") else None
