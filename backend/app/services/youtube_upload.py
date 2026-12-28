@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 import httpx
 from fastapi import HTTPException
@@ -29,6 +29,8 @@ async def upload_video_private(
     description: str,
     tags: list[str],
     thumbnail_path: str | None = None,
+    upload_session_url: str | None = None,
+    on_session_created: Callable[[str], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
     path = Path(video_path)
     if not path.is_file():
@@ -66,37 +68,78 @@ async def upload_video_private(
         )
         if init.is_error:
             raise RuntimeError(f"YouTube recusou iniciar o upload privado: HTTP {init.status_code} {init.text[:400]}")
-        upload_url = init.headers.get("Location") or init.headers.get("location")
-        if not upload_url:
-            raise RuntimeError("YouTube não retornou a URL da sessão de upload.")
+        upload_url = upload_session_url
         video_data: dict[str, Any] | None = None
         start = 0
-        with path.open("rb") as source:
-            while start < size:
-                chunk = source.read(min(CHUNK_BYTES, size - start))
-                if not chunk:
-                    break
-                end = start + len(chunk) - 1
-                response = await client.put(
-                    upload_url,
-                    headers={
-                        "Authorization": f"Bearer {access_token}",
-                        "Content-Type": "video/mp4",
-                        "Content-Length": str(len(chunk)),
-                        "Content-Range": f"bytes {start}-{end}/{size}",
-                    },
-                    content=chunk,
-                )
-                if response.status_code in {200, 201}:
-                    video_data = response.json()
-                    start = size
-                    break
-                if response.status_code == 308:
-                    start = end + 1
-                    continue
+        if upload_url:
+            probe = await client.put(
+                upload_url,
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Length": "0",
+                    "Content-Range": f"bytes */{size}",
+                },
+                content=b"",
+            )
+            if probe.status_code in {200, 201}:
+                video_data = probe.json()
+            elif probe.status_code == 308:
+                received_range = probe.headers.get("Range") or ""
+                if "-" in received_range:
+                    try:
+                        start = int(received_range.rsplit("-", 1)[1]) + 1
+                    except ValueError:
+                        start = 0
+            elif probe.status_code in {404, 410}:
+                upload_url = None
+            else:
                 raise RuntimeError(
-                    f"Falha no upload do YouTube: HTTP {response.status_code} {response.text[:400]}"
+                    f"Falha ao retomar upload do YouTube: HTTP {probe.status_code} {probe.text[:400]}"
                 )
+
+        if not upload_url:
+            init = await client.post(
+                YOUTUBE_UPLOAD_URL,
+                params={"uploadType": "resumable", "part": "snippet,status", "notifySubscribers": "false"},
+                headers=headers,
+                json=metadata,
+            )
+            if init.is_error:
+                raise RuntimeError(f"YouTube recusou iniciar o upload privado: HTTP {init.status_code} {init.text[:400]}")
+            upload_url = init.headers.get("Location") or init.headers.get("location")
+            if not upload_url:
+                raise RuntimeError("YouTube não retornou a URL da sessão de upload.")
+            if on_session_created:
+                await on_session_created(upload_url)
+
+        if video_data is None:
+            with path.open("rb") as source:
+                source.seek(start)
+                while start < size:
+                    chunk = source.read(min(CHUNK_BYTES, size - start))
+                    if not chunk:
+                        break
+                    end = start + len(chunk) - 1
+                    response = await client.put(
+                        upload_url,
+                        headers={
+                            "Authorization": f"Bearer {access_token}",
+                            "Content-Type": "video/mp4",
+                            "Content-Length": str(len(chunk)),
+                            "Content-Range": f"bytes {start}-{end}/{size}",
+                        },
+                        content=chunk,
+                    )
+                    if response.status_code in {200, 201}:
+                        video_data = response.json()
+                        start = size
+                        break
+                    if response.status_code == 308:
+                        start = end + 1
+                        continue
+                    raise RuntimeError(
+                        f"Falha no upload do YouTube: HTTP {response.status_code} {response.text[:400]}"
+                    )
         if not video_data or not video_data.get("id"):
             raise RuntimeError("YouTube concluiu o upload sem retornar o identificador do vídeo.")
         video_id = str(video_data["id"])
