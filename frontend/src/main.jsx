@@ -4,10 +4,12 @@ import { call, diagnose } from "./api.js";
 import "./style.css";
 import "./diagnostics.css";
 import LowTicketFactory from "./views/LowTicketFactory.jsx";
+import VideoFactory from "./views/VideoFactory.jsx";
+import VideoGuide from "./views/VideoGuide.jsx";
 
 const NAV = [
   ["⌂", "Início"], ["✦", "Hermes"], ["⌁", "Radar"], ["⚗", "Fábrica"], ["◈", "Produtos"], ["▣", "Pedidos"],
-  ["▣", "Studio"], ["↗", "Publicação"], ["$", "Vendas"], ["◌", "Analytics"], ["◇", "Experimentos"], ["$", "Low-Ticket"],
+  ["▣", "Studio"], ["▧", "Vídeos"], ["▤", "Guia de Vídeos"], ["↗", "Publicação"], ["$", "Vendas"], ["◌", "Analytics"], ["◇", "Experimentos"], ["$", "Low-Ticket"],
   ["◎", "Agentes"], ["⟳", "Automação"], ["⌘", "Integrações"], ["≡", "Logs"], ["◈", "WET • Guia Mestre"], ["▤", "Jobs"]
 ];
 
@@ -128,6 +130,8 @@ function App() {
       {view === "Produtos" && <Products items={products} select={selectProduct} />}
       {view === "Jobs" && <Jobs jobs={jobs} products={products} action={action} />}
       {view === "Studio" && <Studio product={selected || products[0]} notify={setNotice} refresh={refresh} />}
+      {view === "Vídeos" && <VideoFactory />}
+      {view === "Guia de Vídeos" && <VideoGuide />}
       {view === "Publicação" && <Publish product={selected || products[0]} integrations={integrations} refresh={refresh} notify={setNotice} />}
       {view === "Vendas" && <SalesView data={sales} load={loadSales} />}
       {view === "Pedidos" && <ServiceOrdersView orders={serviceOrders} load={loadServiceOrders} transition={transitionServiceOrder} />}
