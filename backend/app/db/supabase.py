@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import ssl
 from datetime import date, datetime
@@ -18,6 +19,8 @@ from ..core.config import Settings, get_supabase_server_key
 class SupabaseError(RuntimeError):
     pass
 
+
+logger = logging.getLogger("hermes.db")
 
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]*$")
 
@@ -442,7 +445,8 @@ class SupabaseREST:
                 return True
             await self.select("hermes_products", params={"select": "id", "limit": "1"})
             return True
-        except Exception:
+        except Exception as exc:
+            logger.error("database health probe failed backend=%s error=%s: %s", self.backend, type(exc).__name__, str(exc)[:300])
             return False
 
     async def close(self) -> None:
