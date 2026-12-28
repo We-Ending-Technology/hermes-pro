@@ -28,6 +28,20 @@ def configure_video_api(db: SupabaseREST, queue: JobQueue) -> None:
     _queue = queue
 
 
+def _public_video(row: dict[str, Any]) -> dict[str, Any]:
+    safe = dict(row)
+    safe["has_captions"] = bool(safe.get("captions_srt"))
+    for key in (
+        "video_path", "thumbnail_path", "youtube_upload_session_url",
+        "script", "audit_report", "captions_srt",
+    ):
+        safe.pop(key, None)
+    youtube_id = safe.get("youtube_video_id")
+    safe["youtube_url"] = f"https://www.youtube.com/watch?v={youtube_id}" if youtube_id else None
+    safe["preview_url"] = "/api/v1/videos/" + str(safe["id"]) + "/file" if safe.get("video_bytes") else None
+    return safe
+
+
 def _runtime() -> tuple[SupabaseREST, JobQueue]:
     if _db is None or _queue is None:
         raise HTTPException(status_code=503, detail="A fábrica audiovisual ainda não foi inicializada.")
