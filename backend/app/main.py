@@ -19,7 +19,8 @@ from .agents.orchestrator import SPECIALISTS
 from .agents.specialist import ChiefAgent, SpecialistAgent
 from .api_commercial import router as commercial_router
 from .api_kiwify import router as kiwify_api_router, client as kiwify_api_client
-from .api_youtube import router as youtube_router
+from .api_youtube import router as youtube_router, db as youtube_db
+from .api_videos import router as videos_router, configure_video_api
 from .core.config import get_settings
 from .db.supabase import SupabaseREST, SupabaseError
 from .queue import JobQueue
@@ -47,6 +48,7 @@ db = SupabaseREST(settings)
 store = PersistentStore(db)
 sales_service = SalesService(db)
 queue = JobQueue(settings.redis_url)
+configure_video_api(db, queue)
 autonomy = AutonomyService(settings, store)
 
 
@@ -133,6 +135,7 @@ async def lifespan(app: FastAPI):
                     pass
         await queue.close()
         await db.close()
+        await youtube_db.close()
 
 
 app = FastAPI(title=settings.app_name, version="0.5.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None, telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False})
@@ -185,6 +188,7 @@ app.add_middleware(
 app.include_router(commercial_router)
 app.include_router(kiwify_api_router)
 app.include_router(youtube_router)
+app.include_router(videos_router)
 app.include_router(covers_router)
 app.include_router(ebook_delivery_router)
 

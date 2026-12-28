@@ -900,6 +900,265 @@ async def process_product(job_id: str, store: PersistentStore, queue: JobQueue) 
         logger.exception("product_generation failed job=%s", job_id)
 
 
+async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) -> None:
+    """Generate, audit and upload one video privately; public publishing is a separate approval action."""
+    from fastapi import HTTPException
+    from backend.app.services.video_factory import parse_and_audit_script, render_video, video_script_prompt
+    from backend.app.services.youtube_upload import (
+        get_video_processing_status,
+        upload_video_private,
+    )
+
+    settings = get_settings()
+    job = await store.get_job(job_id)
+    if not job:
+        logger.error("video job missing job=%s", job_id)
+        return
+    payload = job.get("payload") or {}
+    video_id = str(payload.get("video_id") or "")
+    if not video_id:
+        await store.update_job(job_id, "failed", error_message="video_id ausente no payload.")
+        return
+    rows = await store.db.select(
+        "hermes_video_assets",
+        params={"select": "*", "id": f"eq.{video_id}", "limit": "1"},
+    )
+    if not rows:
+        await store.update_job(job_id, "failed", error_message="Registro audiovisual não encontrado.")
+        return
+    asset = rows[0]
+    attempts = int(job.get("attempts") or 0) + 1
+    await store.update_job(job_id, "running", attempts=attempts)
+    action = str(payload.get("action") or "generate_and_upload_private")
+    now = datetime.now(timezone.utc).isoformat()
+
+    try:
+        existing_youtube_id = str(asset.get("youtube_video_id") or "")
+        if existing_youtube_id:
+            status = await get_video_processing_status(existing_youtube_id)
+            processing = status.get("processing_status")
+            if processing == "succeeded":
+                await store.db.update(
+                    "hermes_video_assets",
+                    {
+                        "status": "uploaded_private",
+                        "privacy_status": "private",
+                        "youtube_processing_status": "succeeded",
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                        "error_message": None,
+                    },
+                    where={"id": f"eq.{video_id}"},
+                )
+            elif processing in {"failed", "terminated"}:
+                raise RuntimeError("O YouTube não conseguiu processar o vídeo: " + str(status.get("failure_reason") or processing))
+            await store.update_job(job_id, "completed")
+            return
+
+        script = asset.get("script") or {}
+        audit_report = asset.get("audit_report") or {}
+        if action != "upload_private":
+            budget = await get_ai_budget_status(store.db)
+            if not budget.get("allowed"):
+                message = str(budget.get("message") or "Orçamento de IA bloqueado.")
+                await store.db.update(
+                    "hermes_video_assets",
+                    {"status": "paused", "error_message": message[:1000], "updated_at": now},
+                    where={"id": f"eq.{video_id}"},
+                )
+                await store.update_job(job_id, "paused", attempts=attempts, error_message=message[:1000])
+                return
+
+            await store.db.update(
+                "hermes_video_assets",
+                {"status": "scripting", "error_message": None, "updated_at": now},
+                where={"id": f"eq.{video_id}"},
+            )
+            system, prompt = video_script_prompt(
+                str(asset.get("topic") or payload.get("topic") or ""),
+                target_seconds=int(asset.get("target_duration_seconds") or payload.get("target_duration_seconds") or 90),
+                aspect_ratio=str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
+            )
+            response = await build_ai_gateway(settings).complete(prompt, system=system)
+            script, script_audit = parse_and_audit_script(response.content)
+            audit_report = {"script": script_audit, "source_policy": script["source_policy"]}
+            await store.db.update(
+                "hermes_video_assets",
+                {
+                    "title": script["title"],
+                    "description": script["description"],
+                    "tags": [str(tag) for tag in script.get("tags") or []],
+                    "script": script,
+                    "audit_report": audit_report,
+                    "status": "narrating",
+                    "error_message": None,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                },
+                where={"id": f"eq.{video_id}"},
+            )
+
+        if not isinstance(script, dict) or not script.get("scenes"):
+            raise RuntimeError("O roteiro salvo não está disponível para renderização.")
+        video_path = str(asset.get("video_path") or "")
+        thumbnail_path = str(asset.get("thumbnail_path") or "")
+        if not video_path or not Path(video_path).is_file() or not thumbnail_path or not Path(thumbnail_path).is_file():
+            await store.db.update(
+                "hermes_video_assets",
+                {"status": "rendering", "updated_at": datetime.now(timezone.utc).isoformat()},
+                where={"id": f"eq.{video_id}"},
+            )
+            rendered = await render_video(
+                script,
+                video_id,
+                aspect_ratio=str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
+            )
+            video_path = rendered.video_path
+            thumbnail_path = rendered.thumbnail_path
+            audit_report = {
+                **(audit_report if isinstance(audit_report, dict) else {}),
+                "render": {
+                    "passed": True,
+                    "duration_seconds": rendered.duration_seconds,
+                    "video_bytes": rendered.video_bytes,
+                    "captions_generated": bool(rendered.captions_srt),
+                    "format": str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
+                },
+            }
+            asset = await store.db.update(
+                "hermes_video_assets",
+                {
+                    "video_path": video_path,
+                    "thumbnail_path": thumbnail_path,
+                    "captions_srt": rendered.captions_srt,
+                    "duration_seconds": rendered.duration_seconds,
+                    "video_bytes": rendered.video_bytes,
+                    "audit_report": audit_report,
+                    "status": "ready_for_review",
+                    "error_message": None,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                },
+                where={"id": f"eq.{video_id}"},
+            )
+
+        if action in {"generate_and_upload_private", "upload_private"}:
+            await store.db.update(
+                "hermes_video_assets",
+                {"status": "uploading_private", "updated_at": datetime.now(timezone.utc).isoformat()},
+                where={"id": f"eq.{video_id}"},
+            )
+            try:
+                async def persist_upload_session(session_url: str) -> None:
+                    await store.db.update(
+                        "hermes_video_assets",
+                        {
+                            "youtube_upload_session_url": session_url,
+                            "updated_at": datetime.now(timezone.utc).isoformat(),
+                        },
+                        where={"id": f"eq.{video_id}"},
+                    )
+
+                upload = await upload_video_private(
+                    video_path,
+                    title=str(script.get("title") or asset.get("title") or "Vídeo Hermes"),
+                    description=str(script.get("description") or asset.get("description") or ""),
+                    tags=[str(tag) for tag in script.get("tags") or []],
+                    thumbnail_path=thumbnail_path,
+                    upload_session_url=asset.get("youtube_upload_session_url"),
+                    on_session_created=persist_upload_session,
+                )
+            except HTTPException as exc:
+                if exc.status_code == 409:
+                    await store.db.update(
+                        "hermes_video_assets",
+                        {
+                            "status": "ready_for_review",
+                            "privacy_status": "private",
+                            "error_message": "Conecte a conta YouTube para enviar este vídeo como privado.",
+                            "updated_at": datetime.now(timezone.utc).isoformat(),
+                        },
+                        where={"id": f"eq.{video_id}"},
+                    )
+                    await store.update_job(job_id, "completed")
+                    return
+                raise
+
+            youtube_id = str(upload["video_id"])
+            await store.db.update(
+                "hermes_video_assets",
+                {
+                    "youtube_video_id": youtube_id,
+                    "youtube_upload_session_url": None,
+                    "privacy_status": "private",
+                    "thumbnail_uploaded": bool(upload.get("thumbnail_uploaded")),
+                    "status": "processing",
+                    "youtube_processing_status": "processing",
+                    "error_message": None,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                },
+                where={"id": f"eq.{video_id}"},
+            )
+            for _ in range(20):
+                processing = await get_video_processing_status(youtube_id)
+                processing_status = str(processing.get("processing_status") or "unknown")
+                if processing_status == "succeeded":
+                    await store.db.update(
+                        "hermes_video_assets",
+                        {
+                            "status": "uploaded_private",
+                            "privacy_status": "private",
+                            "youtube_processing_status": "succeeded",
+                            "error_message": None,
+                            "updated_at": datetime.now(timezone.utc).isoformat(),
+                        },
+                        where={"id": f"eq.{video_id}"},
+                    )
+                    break
+                if processing_status in {"failed", "terminated"}:
+                    raise RuntimeError(
+                        "O YouTube não conseguiu processar o vídeo: "
+                        + str(processing.get("failure_reason") or processing_status)
+                    )
+                await asyncio.sleep(15)
+            else:
+                await store.db.update(
+                    "hermes_video_assets",
+                    {
+                        "status": "processing",
+                        "youtube_processing_status": "processing",
+                        "error_message": "O vídeo foi enviado como privado e continua em processamento no YouTube.",
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    },
+                    where={"id": f"eq.{video_id}"},
+                )
+
+        await store.update_job(job_id, "completed")
+        logger.info("video pipeline finished job=%s video=%s action=%s", job_id, video_id, action)
+    except Exception as exc:
+        message = str(exc)[:1000]
+        quota_error = any(token in message.lower() for token in ("429", "quota", "resource_exhausted", "rate limit"))
+        if quota_error:
+            await store.db.update(
+                "hermes_video_assets",
+                {"status": "paused", "error_message": message, "updated_at": datetime.now(timezone.utc).isoformat()},
+                where={"id": f"eq.{video_id}"},
+            )
+            await store.update_job(job_id, "paused", attempts=attempts, error_message=message)
+        elif attempts < int(job.get("max_attempts") or MAX_ATTEMPTS):
+            await store.db.update(
+                "hermes_video_assets",
+                {"status": "queued", "error_message": message, "updated_at": datetime.now(timezone.utc).isoformat()},
+                where={"id": f"eq.{video_id}"},
+            )
+            await store.update_job(job_id, "retrying", attempts=attempts, error_message=message)
+        else:
+            await store.db.update(
+                "hermes_video_assets",
+                {"status": "failed", "error_message": message, "updated_at": datetime.now(timezone.utc).isoformat()},
+                where={"id": f"eq.{video_id}"},
+            )
+            await store.update_job(job_id, "failed", attempts=attempts, error_message=message)
+        logger.exception("video_generation failed job=%s video=%s", job_id, video_id)
+
+
 async def recover_pending(store: PersistentStore, queue: JobQueue) -> None:
     from datetime import datetime, timedelta, timezone
 
@@ -921,7 +1180,7 @@ async def recover_pending(store: PersistentStore, queue: JobQueue) -> None:
             "pending",
             error_message=job.get("error_message"),
         )
-        if job["job_type"] == "product_generation":
+        if job["job_type"] in {"product_generation", "video_generation"}:
             payload = job.get("payload") or {}
             if payload.get("priority") is True:
                 await queue.enqueue_priority(str(job["id"]))
@@ -952,12 +1211,14 @@ async def _job_heartbeat(store: PersistentStore, job_id: str, stop: asyncio.Even
                 logger.exception("job heartbeat failed job=%s", job_id)
 
 
-async def _run_job_with_lease(store: PersistentStore, queue: JobQueue, job_id: str, *, agent: bool) -> None:
+async def _run_job_with_lease(store: PersistentStore, queue: JobQueue, job_id: str, *, agent: bool, video: bool = False) -> None:
     stop = asyncio.Event()
     heartbeat = asyncio.create_task(_job_heartbeat(store, job_id, stop))
     try:
         if agent:
             await process_agent(job_id, store, get_settings(), queue)
+        elif video:
+            await process_video(job_id, store, queue)
         else:
             await process_product(job_id, store, queue)
     finally:
@@ -1084,11 +1345,13 @@ async def run(queue_instance: JobQueue | None = None) -> None:
                 continue
             job_id = await queue.dequeue(timeout=5)
             if job_id:
-                logger.info("dequeued product job=%s", job_id)
+                durable_job = await store.get_job(job_id)
+                is_video_job = bool(durable_job and durable_job.get("job_type") == "video_generation")
+                logger.info("dequeued %s job=%s", "video" if is_video_job else "product", job_id)
                 try:
-                    await _run_job_with_lease(store, queue, job_id, agent=False)
+                    await _run_job_with_lease(store, queue, job_id, agent=False, video=is_video_job)
                 finally:
-                    _release_worker_memory("product")
+                    _release_worker_memory("video" if is_video_job else "product")
     finally:
         if owns_queue:
             await queue.close()

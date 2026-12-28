@@ -9,12 +9,16 @@ CREATE TABLE IF NOT EXISTS public.hermes_video_assets (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     job_id uuid NOT NULL UNIQUE REFERENCES public.hermes_jobs(id) ON DELETE CASCADE,
     topic text NOT NULL,
+    idempotency_key text,
+    aspect_ratio text NOT NULL DEFAULT '16:9' CHECK (aspect_ratio IN ('16:9', '9:16')),
+    target_duration_seconds integer NOT NULL DEFAULT 90 CHECK (target_duration_seconds BETWEEN 30 AND 180),
     title text,
     description text,
     tags text[] NOT NULL DEFAULT '{}',
     script jsonb NOT NULL DEFAULT '{}'::jsonb,
     captions_srt text,
     thumbnail_path text,
+    thumbnail_uploaded boolean NOT NULL DEFAULT false,
     video_path text,
     duration_seconds numeric(12,3),
     video_bytes bigint,
@@ -27,6 +31,7 @@ CREATE TABLE IF NOT EXISTS public.hermes_video_assets (
         )),
     audit_report jsonb NOT NULL DEFAULT '{}'::jsonb,
     youtube_video_id text UNIQUE,
+    youtube_upload_session_url text,
     youtube_processing_status text,
     privacy_status text NOT NULL DEFAULT 'private'
         CHECK (privacy_status IN ('private', 'unlisted', 'public')),
@@ -42,6 +47,9 @@ CREATE INDEX IF NOT EXISTS idx_hermes_video_assets_status_created
     ON public.hermes_video_assets (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_hermes_video_assets_job
     ON public.hermes_video_assets (job_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hermes_video_assets_idempotency
+    ON public.hermes_video_assets (idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
 
 ALTER TABLE public.hermes_video_assets ENABLE ROW LEVEL SECURITY;
 
