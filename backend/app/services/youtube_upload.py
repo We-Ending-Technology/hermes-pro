@@ -60,14 +60,6 @@ async def upload_video_private(
         "X-Upload-Content-Length": str(size),
     }
     async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=20.0), follow_redirects=True) as client:
-        init = await client.post(
-            YOUTUBE_UPLOAD_URL,
-            params={"uploadType": "resumable", "part": "snippet,status", "notifySubscribers": "false"},
-            headers=headers,
-            json=metadata,
-        )
-        if init.is_error:
-            raise RuntimeError(f"YouTube recusou iniciar o upload privado: HTTP {init.status_code} {init.text[:400]}")
         upload_url = upload_session_url
         video_data: dict[str, Any] | None = None
         start = 0
