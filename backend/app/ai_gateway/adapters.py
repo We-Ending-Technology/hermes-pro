@@ -159,7 +159,13 @@ class GeminiAdapter(ConfiguredProviderAdapter):
                     self._circuit_open_until = time.monotonic() + self.circuit_open_seconds
             duration_ms = round((time.perf_counter() - started) * 1000)
             logger.error("ai_request provider=gemini model=%s duration_ms=%s outcome=error status=%s consecutive_failures=%s", self.model, duration_ms, exc.response.status_code, self._consecutive_transient_failures)
-            raise RuntimeError("IA indisponível: Gemini falhou após as tentativas configuradas.") from exc
+            if exc.response.status_code == 429:
+                message = "IA indisponível: Gemini HTTP 429: quota gratuita ou limite de requisições atingido; sem fallback pago."
+            elif exc.response.status_code == 403:
+                message = "IA indisponível: Gemini HTTP 403: projeto ou chave sem permissão para a quota gratuita configurada."
+            else:
+                message = f"IA indisponível: Gemini HTTP {exc.response.status_code}: provedor indisponível; sem fallback pago."
+            raise RuntimeError(message) from exc
         except httpx.TransportError as exc:
             self._consecutive_transient_failures += 1
             if self._consecutive_transient_failures >= self.circuit_failure_threshold:

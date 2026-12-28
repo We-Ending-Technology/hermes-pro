@@ -1134,7 +1134,7 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
         logger.info("video pipeline finished job=%s video=%s action=%s", job_id, video_id, action)
     except Exception as exc:
         message = str(exc)[:1000]
-        quota_error = any(token in message.lower() for token in ("429", "quota", "resource_exhausted", "rate limit"))
+        quota_error = any(token in message.lower() for token in ("429", "403", "quota", "resource_exhausted", "rate limit"))
         if quota_error:
             await store.db.update(
                 "hermes_video_assets",
