@@ -8,7 +8,7 @@ import LowTicketFactory from "./views/LowTicketFactory.jsx";
 const NAV = [
   ["⌂", "Início"], ["✦", "Hermes"], ["⌁", "Radar"], ["⚗", "Fábrica"], ["◈", "Produtos"], ["▣", "Pedidos"],
   ["▣", "Studio"], ["↗", "Publicação"], ["$", "Vendas"], ["◌", "Analytics"], ["◇", "Experimentos"], ["$", "Low-Ticket"],
-  ["◎", "Agentes"], ["⟳", "Automação"], ["⌘", "Integrações"], ["≡", "Logs"], ["?", "Guias"], ["▤", "Jobs"]
+  ["◎", "Agentes"], ["⟳", "Automação"], ["⌘", "Integrações"], ["≡", "Logs"], ["◈", "WET • Guia Mestre"], ["▤", "Jobs"]
 ];
 
 const DEFAULT_RADAR = { demand: 80, competition: 45, differentiation: 75, production_difficulty: 35, pricing_potential: 70, audience_clarity: 85 };
@@ -138,7 +138,7 @@ function App() {
       {view === "Automação" && <Automation jobs={jobs} />}
       {view === "Integrações" && <Integrations items={integrations} diagnostics={diagnostics} runDiagnostics={runDiagnostics} />}
       {view === "Logs" && <Logs jobs={jobs} />}
-      {view === "Guias" && <Guides />}
+      {view === "WET • Guia Mestre" && <WETGuide />}
     </main>
   </div>;
 }
@@ -496,6 +496,37 @@ function Agents() {
 }
 function Automation({ jobs }) { const active = useMemo(() => jobs.filter(j => ["pending", "running", "retrying"].includes(j.status)).length, [jobs]); return <Page title="Automação" sub="Visão operacional da fila e do worker."><div className="metric-grid"><Metric label="Jobs ativos" value={active}/><Metric label="Jobs totais" value={jobs.length}/></div><Empty text="A execução automática ocorre no worker; este painel não finge agendamentos que ainda não existem no backend." /></Page>; }
 function Logs({ jobs }) { return <Page title="Logs" sub="Eventos de jobs retornados pelo backend."><div className="job-list">{jobs.map(j => <div className="panel" key={j.id}><strong>{j.status}</strong><p>{j.id}</p><small>{j.error_message || "sem erro"}</small></div>)}</div></Page>; }
-function Guides() { return <Page title="Guias" sub="Operação do Hermes Pro."><div className="two-col"><div className="panel"><h3>1. Conexão</h3><p>Vercel hospeda a interface. O backend fica no Render. O cliente usa o proxy Vercel e cai para o Render diretamente quando o proxy falhar.</p></div><div className="panel"><h3>2. Produção</h3><p>Fábrica cria produto e job. Redis entrega ao worker. Gemini produz e revisa conteúdo. Supabase persiste estado e artefatos.</p></div><div className="panel"><h3>3. Kiwify</h3><p>Teste OAuth e configure o webhook em Integrações. A criação do produto, o upload do PDF/capa e o checkout são concluídos no painel Kiwify; depois vincule o checkout na guia Publicação.</p></div><div className="panel"><h3>4. Se estiver offline</h3><p>Abra Integrações e execute o diagnóstico. Se Render estiver offline, o painel mostrará a conexão necessária em vez de um erro NOT_FOUND genérico.</p></div></div></Page>; }
+function WETGuide() {
+  const cards = [
+    ["01 · Direção WET", "Hermes Chefe coordena prioridades, delega tarefas, exige evidências e mantém o orçamento bloqueado por padrão."],
+    ["02 · Pesquisa comercial", "Radar compara demanda, concorrência, intenção de compra, monetização, dificuldade de produção, sazonalidade e risco de direitos. Nenhum nicho é escolhido só por volume de buscas."],
+    ["03 · Produção audiovisual", "Roteiro → pesquisa de fontes → storyboard → assets licenciados → narração → FFmpeg → legendas → thumbnail → auditoria técnica e editorial."],
+    ["04 · Publicação YouTube", "OAuth no backend, tokens protegidos, upload inicialmente privado, idempotência, retomada de upload e aprovação antes de publicar publicamente."],
+    ["05 · Aprendizado", "Analytics mede impressões, CTR, retenção, tempo de exibição, inscritos e receita disponível. O Chefe transforma evidências em hipóteses e novos testes."],
+    ["06 · Evolução semanal", "Auditoria isolada roda semanalmente, executa testes e verificações estáticas, registra riscos, regressões e propostas num relatório. Não altera nem publica código sozinha."]
+  ];
+  const requirements = [
+    ["YouTube Data API v3", "Obrigatória", "Upload, metadados, status e thumbnails; quota diária do Google."],
+    ["YouTube Analytics API", "Obrigatória para aprender", "Métricas do canal e desempenho dos vídeos."],
+    ["Google OAuth 2.0", "Obrigatória", "Consentimento do proprietário do canal; tokens ficam somente no servidor."],
+    ["Supabase", "Já existe; ampliar", "Persistência de nichos, roteiros, vídeos, artefatos, aprovações, métricas e memória operacional."],
+    ["Worker + FFmpeg", "Obrigatório", "Renderização e tarefas pesadas; hospedagem atual precisa ser validada para memória, CPU e duração."],
+    ["Motor de IA", "Escolher por custo e qualidade", "Adaptador de provedores. Gemini pode ser testado no free tier se elegível e dentro da quota; sem fallback pago automático."]
+  ];
+  return <Page title="WET · Guia Mestre de Operação" sub="Documento principal de trabalho: arquitetura, dependências, critérios de conclusão e evolução controlada do Hermes.">
+    <div className="hero"><div><K>WET / OPERATING BLUEPRINT</K><h2>Uma operação. Uma fonte de verdade.</h2><p>O Chefe coordena; especialistas executam; o Auditor valida; o sistema registra evidências. Nenhum recurso é marcado como concluído sem teste real.</p><span className="job-status">MODO FREE-ONLY · GASTOS BLOQUEADOS</span></div><div className="hero-orbit"><div className="orbit-center">WET<span>OPS</span></div><div className="orbit-dot dot-one">✦</div><div className="orbit-dot dot-two">↗</div><div className="orbit-dot dot-three">◎</div></div></div>
+    <div className="section-heading"><div><K>ARQUITETURA OPERACIONAL</K><h3>Fluxo ponta a ponta</h3></div></div>
+    <div className="panel"><div className="pipeline">{["WET / OBJETIVOS", "CHEFE", "RADAR", "ROTEIRO", "DIREÇÃO", "TTS", "FFMPEG", "AUDITOR", "YOUTUBE", "ANALYTICS", "APRENDIZADO"].map((x,i)=><span key={x}>{i ? "→ " : ""}{x}</span>)}</div><p className="panel-note">Cada etapa deve produzir registro persistido, logs, status, custo estimado, artefatos e evidência de validação.</p></div>
+    <div className="two-col">{cards.map(([title,body])=><article className="panel" key={title}><span className="kicker">WET STANDARD</span><h3>{title}</h3><p>{body}</p></article>)}</div>
+    <div className="section-heading"><div><K>DEPENDÊNCIAS REAIS</K><h3>O que precisa existir</h3></div></div>
+    <div className="panel"><div className="job-list">{requirements.map(([name,status,detail])=><article className="job" key={name}><div className="job-main"><strong>{name}</strong><p>{detail}</p></div><span className="job-status">{status}</span></article>)}</div></div>
+    <div className="section-heading"><div><K>IA · ESTRATÉGIA</K><h3>Qual inteligência usar</h3></div></div>
+    <div className="panel"><h3>Não prender o Hermes a uma única IA</h3><p>O Hermes precisa de uma camada de modelos intercambiáveis: um modelo principal para pesquisa e raciocínio, um modelo econômico para classificação e tarefas simples, e ferramentas determinísticas para renderização, validação e cálculos. A escolha do provedor só será liberada após teste de qualidade, quota gratuita, disponibilidade no Brasil, política de dados e risco de cobrança.</p><p><b>Recomendação inicial:</b> testar Gemini Flash no nível gratuito disponível para a conta, mantendo chamadas externas bloqueadas até validar quota e orçamento. OpenAI API não deve ser presumida gratuita. Não habilitar fallback pago, fine-tuning ou cobrança automática.</p></div>
+    <div className="section-heading"><div><K>EVOLUÇÃO CONTROLADA</K><h3>Revisão semanal em sistema separado</h3></div></div>
+    <div className="panel"><p>O workflow WET Weekly Evolution deve rodar isolado do servidor do Hermes. Toda semana ele executa testes, análise estática, verifica dependências e configurações, compara falhas e gera um relatório com: o que mudou, o que quebrou, o que falta, riscos, oportunidades e propostas priorizadas.</p><p>O sistema pode aprender com resultados e avaliações salvos, mas não deve reescrever o próprio código, trocar modelos, mexer em segredos ou publicar alterações sem auditoria e aprovação. A evolução autônoma começa propondo mudanças verificáveis; promoção para produção continua protegida.</p><p><b>Entrega semanal:</b> relatório versionado como artefato do GitHub Actions e resumo no próprio run. Não exige uma API de IA paga.</p></div>
+    <div className="section-heading"><div><K>CRITÉRIO DE PRONTO</K><h3>O que conta como funcionando</h3></div></div>
+    <div className="panel"><ul><li>Gerar um vídeo completo a partir de um job persistido no Hermes.</li><li>Renderizar MP4 com FFmpeg no worker de produção.</li><li>Passar auditoria de áudio, vídeo, duração, legibilidade, direitos e conteúdo.</li><li>Autorizar YouTube via OAuth e enviar um vídeo privado de teste.</li><li>Consultar Analytics e salvar métricas com data de coleta.</li><li>Reexecutar jobs com segurança, sem duplicar uploads nem consumir orçamento não aprovado.</li><li>Exibir status e evidências reais nesta interface.</li></ul></div>
+  </Page>;
+}
 
 createRoot(document.getElementById("root")).render(<App />);
