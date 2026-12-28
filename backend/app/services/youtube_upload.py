@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ YOUTUBE_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
 YOUTUBE_THUMBNAILS_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
 CHUNK_BYTES = 8 * 1024 * 1024
 MAX_UPLOAD_BYTES = 128 * 1024 * 1024
+logger = logging.getLogger("hermes.youtube.upload")
 
 
 async def _access_token() -> str:
@@ -98,22 +100,26 @@ async def upload_video_private(
         if not video_data or not video_data.get("id"):
             raise RuntimeError("YouTube concluiu o upload sem retornar o identificador do vídeo.")
         video_id = str(video_data["id"])
+        thumbnail_uploaded = False
         if thumbnail_path and Path(thumbnail_path).is_file():
-            thumbnail = Path(thumbnail_path).read_bytes()
-            thumb_response = await client.post(
-                YOUTUBE_THUMBNAILS_URL,
-                params={"videoId": video_id, "uploadType": "media"},
-                headers={"Authorization": f"Bearer {access_token}", "Content-Type": "image/jpeg"},
-                content=thumbnail,
-            )
-            if thumb_response.is_error:
-                raise RuntimeError(
-                    f"Vídeo enviado privado, mas o thumbnail falhou: HTTP {thumb_response.status_code}"
+            try:
+                thumbnail = Path(thumbnail_path).read_bytes()
+                thumb_response = await client.post(
+                    YOUTUBE_THUMBNAILS_URL,
+                    params={"videoId": video_id, "uploadType": "media"},
+                    headers={"Authorization": f"Bearer {access_token}", "Content-Type": "image/jpeg"},
+                    content=thumbnail,
                 )
+                thumbnail_uploaded = not thumb_response.is_error
+                if thumb_response.is_error:
+                    logger.warning("YouTube thumbnail upload failed video_id=%s status=%s", video_id, thumb_response.status_code)
+            except Exception:
+                logger.exception("YouTube thumbnail upload failed video_id=%s", video_id)
     return {
         "video_id": video_id,
         "privacy_status": "private",
         "youtube_url": f"https://www.youtube.com/watch?v={video_id}",
+        "thumbnail_uploaded": thumbnail_uploaded,
     }
 
 
