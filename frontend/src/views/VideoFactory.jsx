@@ -234,6 +234,9 @@ export default function VideoFactory() {
                   {item.youtube_url && (
                     <a href={item.youtube_url} target="_blank" rel="noreferrer">Abrir no YouTube</a>
                   )}
+                  {item.captions_srt && (
+                    <a href={"/api/v1/videos/" + item.id + "/captions"}>Baixar SRT</a>
+                  )}
                   {item.status === "ready_for_review" && connected && (
                     <button type="button" disabled={activeAction === item.id} onClick={() => uploadPrivate(item.id)}>
                       {activeAction === item.id ? "Enviando…" : "Enviar privado"}
