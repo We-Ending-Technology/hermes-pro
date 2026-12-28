@@ -985,11 +985,13 @@ async def _run_job_with_lease(store: PersistentStore, queue: JobQueue, job_id: s
             logger.exception("failed to acknowledge/dead-letter job=%s", job_id)
 
 
-async def run() -> None:
+async def run(queue_instance: JobQueue | None = None) -> None:
     settings = get_settings()
     store = PersistentStore(SupabaseREST(settings))
-    queue = JobQueue(settings.redis_url or "redis://localhost:6379/0")
-    logger.info("Hermes Pro worker started; autonomous=%s", settings.autonomy_enabled)
+    owns_queue = queue_instance is None
+    queue = queue_instance or JobQueue(settings.redis_url)
+    await queue.ensure_available()
+    logger.info("Hermes Pro worker started; autonomous=%s; queue_backend=%s", settings.autonomy_enabled, queue.backend)
     loop = asyncio.get_running_loop()
     last_autonomy_tick = 0.0
     last_supervision_tick = 0.0
@@ -997,33 +999,46 @@ async def run() -> None:
     last_memory_cleanup = loop.time()
     last_recovery = loop.time()
     last_recovery_probe_tick = loop.time() - 86400
+    last_database_probe = 0.0
+    database_ready = False
     try:
-        try:
-            await asyncio.wait_for(recover_pending(store, queue), timeout=60)
-            logger.info("initial job recovery complete")
-            await queue.redis.ping()
-            depths = await queue.depths()
-            await store.record_worker_health(
-                "ok",
-                f"worker started; Redis PING succeeded; product_queue={depths['product']}; agent_queue={depths['agent']}",
-            )
-            last_heartbeat = loop.time()
-        except Exception:
-            logger.exception("initial job recovery failed or timed out; worker will continue")
         while True:
             now = loop.time()
-            if (now - last_recovery_probe_tick) >= 86400:
+            if now - last_database_probe >= 60:
+                try:
+                    database_ready = await store.db.health()
+                    if database_ready:
+                        await asyncio.wait_for(recover_pending(store, queue), timeout=60)
+                        depths = await queue.depths()
+                        await store.record_worker_health(
+                            "ok",
+                            f"worker active; queue_backend={queue.backend}; product_queue={depths['product']}; agent_queue={depths['agent']}",
+                        )
+                        last_heartbeat = loop.time()
+                        last_recovery = loop.time()
+                        logger.info("database available; durable jobs recovered")
+                    else:
+                        logger.warning("worker paused: Supabase data path unavailable; retrying database probe in 60 seconds")
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    database_ready = False
+                    logger.exception("worker database probe or recovery failed; retrying in 60 seconds")
+                last_database_probe = loop.time()
+            if not database_ready:
+                await asyncio.sleep(5)
+                continue
+            if now - last_recovery_probe_tick >= 86400:
                 try:
                     outcome = await recovery_probe_tick(store, queue)
                     logger.info("deterministic recovery probe: %s", outcome)
                 except Exception:
                     logger.exception("deterministic recovery probe could not be queued; worker will continue")
                 last_recovery_probe_tick = loop.time()
-            if (now - last_memory_cleanup) >= 60:
+            if now - last_memory_cleanup >= 60:
                 _release_worker_memory("periodic")
                 last_memory_cleanup = loop.time()
-
-            if settings.autonomy_enabled and (now - last_autonomy_tick) >= settings.autonomy_interval_seconds:
+            if settings.autonomy_enabled and now - last_autonomy_tick >= settings.autonomy_interval_seconds:
                 try:
                     logger.info("autonomy tick starting")
                     outcome = await asyncio.wait_for(autonomy_tick(settings, store, queue), timeout=90)
@@ -1031,22 +1046,20 @@ async def run() -> None:
                 except Exception:
                     logger.exception("autonomy tick failed; worker will continue")
                 last_autonomy_tick = loop.time()
-
-            if settings.autonomy_enabled and (now - last_supervision_tick) >= settings.autonomy_agent_interval_seconds:
+            if settings.autonomy_enabled and now - last_supervision_tick >= settings.autonomy_agent_interval_seconds:
                 try:
                     outcome = await asyncio.wait_for(supervision_tick(settings, store, queue), timeout=90)
                     logger.info("autonomous chief supervision: %s", outcome)
                 except Exception:
                     logger.exception("autonomous chief supervision failed; worker will continue")
                 last_supervision_tick = loop.time()
-
-            if (now - last_heartbeat) >= 30:
+            if now - last_heartbeat >= 30:
                 try:
                     await queue.redis.ping()
                     depths = await queue.depths()
                     await store.record_worker_health(
                         "ok",
-                        f"worker loop alive; Redis PING succeeded; product_queue={depths['product']}; agent_queue={depths['agent']}",
+                        f"worker loop alive; queue_backend={queue.backend}; product_queue={depths['product']}; agent_queue={depths['agent']}",
                     )
                 except Exception as exc:
                     logger.exception("worker heartbeat failed")
@@ -1055,14 +1068,12 @@ async def run() -> None:
                     except Exception:
                         logger.exception("could not persist worker heartbeat failure")
                 last_heartbeat = loop.time()
-
             if now - last_recovery >= RECOVERY_INTERVAL_SECONDS:
                 try:
                     await recover_pending(store, queue)
                 except Exception:
                     logger.exception("job recovery scan failed; worker will continue")
                 last_recovery = loop.time()
-
             agent_job_id = await queue.dequeue_agent(timeout=1)
             if agent_job_id:
                 logger.info("dequeued agent job=%s", agent_job_id)
@@ -1079,8 +1090,8 @@ async def run() -> None:
                 finally:
                     _release_worker_memory("product")
     finally:
-        await queue.close()
-
+        if owns_queue:
+            await queue.close()
 
 if __name__ == "__main__":
     try:

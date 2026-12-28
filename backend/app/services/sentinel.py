@@ -90,6 +90,14 @@ async def sentinel_tick(settings: Any, store: PersistentStore, queue) -> dict[st
         checks["postgres"] = False
         details["postgres"] = f"{type(exc).__name__}: {str(exc)[:250]}"
 
+    if not checks.get("postgres"):
+        return {
+            "status": "degraded",
+            "checks": checks,
+            "details": details,
+            "results": {"postgres": "database unavailable; persistence-dependent recovery is paused"},
+        }
+
     worker_rows = await store.db.select(
         "hermes_system_health",
         params={"select": "status,checked_at,message", "component": "eq.worker", "limit": "1"},

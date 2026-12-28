@@ -46,7 +46,7 @@ registry = AgentRegistry()
 db = SupabaseREST(settings)
 store = PersistentStore(db)
 sales_service = SalesService(db)
-queue = JobQueue(settings.redis_url or "redis://localhost:6379/0")
+queue = JobQueue(settings.redis_url)
 autonomy = AutonomyService(settings, store)
 
 
@@ -63,7 +63,7 @@ async def _run_embedded_worker() -> None:
 
     while True:
         try:
-            await run_worker()
+            await run_worker(queue_instance=queue)
             logger.warning("embedded worker exited; retrying in 60 seconds")
         except asyncio.CancelledError:
             raise
@@ -74,6 +74,8 @@ async def _run_embedded_worker() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await queue.ensure_available()
+    logger.info("job queue backend=%s", queue.backend)
     registry.register(DiagnosticAgent(ai_gateway))
     registry.register(ChiefAgent(settings))
     for agent_name, instructions in SPECIALISTS:
@@ -266,7 +268,7 @@ async def readiness():
 
 @app.get("/api/v1/ops/queue-reconcile")
 async def reconcile_paused_queue_entries():
-    """Remove only Redis processing entries whose durable job is explicitly paused or terminal."""
+    """Remove only processing entries whose durable job is explicitly paused or terminal."""
     keys = {
         "processing": "hermes:jobs:processing",
         "agent_processing": "hermes:jobs:agent_processing",
@@ -298,7 +300,7 @@ async def reconcile_paused_queue_entries():
 
 @app.get("/api/v1/ops/queue-inspection")
 async def inspect_queue_state():
-    """Read-only inspection of Redis processing/dead-letter entries and durable job state."""
+    """Read-only inspection of queue processing/dead-letter entries and durable job state."""
     keys = {
         "processing": "hermes:jobs:processing",
         "agent_processing": "hermes:jobs:agent_processing",
