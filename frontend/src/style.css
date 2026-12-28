@@ -22,3 +22,20 @@
 .evidence-details pre{max-width:100%;max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border:1px solid var(--line);border-radius:8px;background:rgba(0,0,0,.22);color:#c8d4f2;font:10px/1.5 'DM Mono',monospace}
 
 .brazil-clock{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:145px;padding:7px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(10,16,34,.72);font-family:"DM Mono",monospace}.brazil-clock strong{font-size:18px;letter-spacing:.06em;color:#d8f7ff}.brazil-clock span{font-size:10px;color:var(--soft);text-transform:capitalize}.brazil-clock small{font:9px "Manrope",sans-serif;color:var(--muted)}@media(max-width:760px){.brazil-clock{min-width:105px;padding:5px 7px}.brazil-clock strong{font-size:15px}.brazil-clock span{font-size:9px}.brazil-clock small{display:none}}
+
+/* WET Kids Studio */
+.kids-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 22px}
+.kids-tabs button{border:1px solid var(--line);border-radius:9px;padding:10px 13px;color:var(--soft);background:rgba(255,255,255,.035);font-size:11px}
+.kids-tabs button.selected{border-color:var(--cyan);color:#e9fbff;background:rgba(105,217,238,.09)}
+.kids-pipeline{display:grid;gap:9px;margin-top:18px}
+.kids-pipeline div{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--line);border-radius:9px;color:var(--soft);font-size:12px}
+.kids-pipeline b{color:var(--cyan);font:11px 'DM Mono'}
+.kids-requirement{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:16px 0;border-bottom:1px solid var(--line)}
+.kids-requirement:last-of-type{border-bottom:0}
+.kids-requirement p{margin:5px 0;color:var(--muted);font-size:11px}
+.kids-requirement code{color:#9faee0;font:10px 'DM Mono';overflow-wrap:anywhere}
+.requirement-state{max-width:170px;text-align:right;font-size:10px;color:var(--amber)}
+.requirement-state.existing{color:var(--green)}
+.kids-studio .metric{min-width:0}
+.kids-studio select{width:100%;display:block;margin:8px 0 16px;padding:12px;color:#f0f3ff;border:1px solid #303a5d;border-radius:9px;background:#080c1b}
+@media(max-width:760px){.kids-requirement{align-items:flex-start;flex-direction:column}.requirement-state{text-align:left}}
