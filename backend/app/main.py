@@ -132,6 +132,7 @@ async def lifespan(app: FastAPI):
                 except asyncio.CancelledError:
                     pass
         await queue.close()
+        await db.close()
 
 
 app = FastAPI(title=settings.app_name, version="0.5.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None, telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False})
