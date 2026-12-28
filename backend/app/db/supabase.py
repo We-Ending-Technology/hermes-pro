@@ -247,13 +247,13 @@ class SupabaseREST:
             sql_operator = {"=": "<>", "<>": "=", "LIKE": "NOT LIKE", "ILIKE": "NOT ILIKE"}.get(sql_operator, sql_operator)
         return '"' + column + '" ' + sql_operator + " $" + str(len(args))
 
-    def _logic(self, table: str, expression: str, columns: dict[str, str], args: list[Any]) -> str:
+    def _logic(self, table: str, expression: str, columns: dict[str, str], args: list[Any], default_operator: str = "OR") -> str:
         value = expression.strip()
         if value.startswith("(") and value.endswith(")"):
             value = value[1:-1].strip()
             items = _split_top_level(value)
             if len(items) > 1:
-                return "(" + " OR ".join(self._logic(table, item, columns, args) for item in items) + ")"
+                return "(" + f" {default_operator} ".join(self._logic(table, item, columns, args) for item in items) + ")"
         for name, sql_operator in (("and", "AND"), ("or", "OR")):
             prefix = name + "("
             if value.startswith(prefix) and value.endswith(")"):
@@ -275,7 +275,7 @@ class SupabaseREST:
             if key in {"select", "order", "limit", "offset"}:
                 continue
             if key in {"or", "and"}:
-                clauses.append(self._logic(table, raw_value, columns, args))
+                clauses.append(self._logic(table, raw_value, columns, args, "OR" if key == "or" else "AND"))
             else:
                 clauses.append(self._comparison(table, key, raw_value, columns, args))
         return " WHERE " + " AND ".join(clauses) if clauses else ""
