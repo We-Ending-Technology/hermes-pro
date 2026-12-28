@@ -102,7 +102,11 @@ async def list_videos() -> dict[str, Any]:
         "hermes_video_assets",
         params={"select": "*", "order": "created_at.desc", "limit": "30"},
     )
+    refreshed = 0
     for row in rows:
+        if row.get("status") == "processing" and refreshed < 3:
+            row = await _refresh_processing(db, row)
+            refreshed += 1
         youtube_id = row.get("youtube_video_id")
         row["youtube_url"] = f"https://www.youtube.com/watch?v={youtube_id}" if youtube_id else None
         row["preview_url"] = f"/api/v1/videos/{row['id']}/file" if row.get("video_path") else None
@@ -231,6 +235,19 @@ async def upload_video_private(video_id: str) -> dict[str, Any]:
     except Exception:
         logger.exception("private upload job persisted; recovery will enqueue it job=%s", job["id"])
     return {"status": "queued", "job_id": job["id"]}
+
+
+@router.get("/{video_id}/captions")
+async def download_video_captions(video_id: str) -> Response:
+    row = await _get_video(video_id)
+    captions = str(row.get("captions_srt") or "")
+    if not captions.strip():
+        raise HTTPException(status_code=404, detail="As legendas ainda não foram geradas.")
+    return Response(
+        content=captions,
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="hermes-{video_id}.srt"'},
+    )
 
 
 @router.post("/{video_id}/publish")
