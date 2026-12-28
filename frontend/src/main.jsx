@@ -515,6 +515,12 @@ function WETGuide() {
   ];
   return <Page title="WET · Guia Mestre de Operação" sub="Documento principal de trabalho: arquitetura, dependências, critérios de conclusão e evolução controlada do Hermes.">
     <div className="hero"><div><K>WET / OPERATING BLUEPRINT</K><h2>Uma operação. Uma fonte de verdade.</h2><p>O Chefe coordena; especialistas executam; o Auditor valida; o sistema registra evidências. Nenhum recurso é marcado como concluído sem teste real.</p><span className="job-status">MODO FREE-ONLY · GASTOS BLOQUEADOS</span></div><div className="hero-orbit"><div className="orbit-center">WET<span>OPS</span></div><div className="orbit-dot dot-one">✦</div><div className="orbit-dot dot-two">↗</div><div className="orbit-dot dot-three">◎</div></div></div>
+    <div className="panel">
+      <div className="panel-title"><strong>Conexão do canal YouTube</strong><span className="job-status pending">AGUARDANDO CREDENCIAIS</span></div>
+      <p>O backend OAuth já está publicado em serviço separado. Depois de cadastrar as credenciais Google e a chave privada do Supabase nas variáveis protegidas do Render, use o botão abaixo para autorizar somente a conta proprietária do canal.</p>
+      <a className="primary" href="https://hermes-pro-youtube-api.onrender.com/api/youtube/oauth/start" target="_blank" rel="noreferrer">Conectar canal YouTube com Google ↗</a>
+      <p className="panel-note">A autorização não publica vídeos. Os uploads de teste permanecerão privados; nenhuma credencial é solicitada ou exibida nesta página.</p>
+    </div>
     <div className="section-heading"><div><K>ARQUITETURA OPERACIONAL</K><h3>Fluxo ponta a ponta</h3></div></div>
     <div className="panel"><div className="pipeline">{["WET / OBJETIVOS", "CHEFE", "RADAR", "ROTEIRO", "DIREÇÃO", "TTS", "FFMPEG", "AUDITOR", "YOUTUBE", "ANALYTICS", "APRENDIZADO"].map((x,i)=><span key={x}>{i ? "→ " : ""}{x}</span>)}</div><p className="panel-note">Cada etapa deve produzir registro persistido, logs, status, custo estimado, artefatos e evidência de validação.</p></div>
     <div className="two-col">{cards.map(([title,body])=><article className="panel" key={title}><span className="kicker">WET STANDARD</span><h3>{title}</h3><p>{body}</p></article>)}</div>
