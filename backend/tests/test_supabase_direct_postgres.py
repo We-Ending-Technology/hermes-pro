@@ -51,3 +51,18 @@ def test_direct_postgres_in_filter_and_null_filter():
     assert in_sql == '"status" IN ($1, $2)'
     assert null_sql == '"error_message" IS NULL'
     assert args == ["pending", "running"]
+
+
+def test_direct_postgres_top_level_and_filter_uses_and():
+    adapter = object.__new__(SupabaseREST)
+    args = []
+    sql = adapter._logic(
+        "hermes_jobs",
+        "(status.eq.pending,attempts.lt.3)",
+        {"status": "text", "attempts": "integer"},
+        args,
+        "AND",
+    )
+    assert " AND " in sql
+    assert " OR " not in sql
+    assert args == ["pending", 3]
