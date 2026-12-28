@@ -7,7 +7,7 @@ from backend.app import main as main_module
 
 @pytest.fixture(autouse=True)
 def configure_test_ai_budget(monkeypatch):
-    monkeypatch.setattr(settings, "hermes_api_key", "test-api-key")
+    monkeypatch.setattr(settings, "hermes_api_proxy_secret", "test-api-key")
 
     async def allow_test_budget():
         return {
