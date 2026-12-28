@@ -1046,12 +1046,24 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                 where={"id": f"eq.{video_id}"},
             )
             try:
+                async def persist_upload_session(session_url: str) -> None:
+                    await store.db.update(
+                        "hermes_video_assets",
+                        {
+                            "youtube_upload_session_url": session_url,
+                            "updated_at": datetime.now(timezone.utc).isoformat(),
+                        },
+                        where={"id": f"eq.{video_id}"},
+                    )
+
                 upload = await upload_video_private(
                     video_path,
                     title=str(script.get("title") or asset.get("title") or "Vídeo Hermes"),
                     description=str(script.get("description") or asset.get("description") or ""),
                     tags=[str(tag) for tag in script.get("tags") or []],
                     thumbnail_path=thumbnail_path,
+                    upload_session_url=asset.get("youtube_upload_session_url"),
+                    on_session_created=persist_upload_session,
                 )
             except HTTPException as exc:
                 if exc.status_code == 409:
@@ -1074,6 +1086,7 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                 "hermes_video_assets",
                 {
                     "youtube_video_id": youtube_id,
+                    "youtube_upload_session_url": None,
                     "privacy_status": "private",
                     "thumbnail_uploaded": bool(upload.get("thumbnail_uploaded")),
                     "status": "processing",
