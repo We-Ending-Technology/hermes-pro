@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS public.hermes_video_assets (
         )),
     audit_report jsonb NOT NULL DEFAULT '{}'::jsonb,
     youtube_video_id text UNIQUE,
+    youtube_upload_session_url text,
     youtube_processing_status text,
     privacy_status text NOT NULL DEFAULT 'private'
         CHECK (privacy_status IN ('private', 'unlisted', 'public')),
