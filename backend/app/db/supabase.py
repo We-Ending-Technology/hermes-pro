@@ -180,8 +180,8 @@ class SupabaseREST:
                 return date.fromisoformat(value[:10])
             if data_type in {"smallint", "integer", "bigint"} and isinstance(value, str):
                 return int(value)
-            if data_type in {"numeric", "real", "double precision"} and isinstance(value, str):
-                return Decimal(value)
+            if data_type in {"numeric", "real", "double precision"} and isinstance(value, (str, float, int)) and not isinstance(value, bool):
+                return Decimal(str(value))
             if data_type == "boolean" and isinstance(value, str):
                 return value.lower() in {"true", "t", "1"}
         except (ValueError, TypeError):
