@@ -1,0 +1,30 @@
+name: WET Weekly Evolution Audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 12 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  weekly-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run read-only architecture audit
+        run: python scripts/weekly_evolution_audit.py
+      - name: Upload weekly report
+        uses: actions/upload-artifact@v4
+        with:
+          name: wet-weekly-evolution-report
+          path: wet-weekly-evolution-report.md
+          if-no-files-found: error
+          retention-days: 90
