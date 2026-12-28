@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { call, diagnose, setAdminToken, clearAdminToken, hasAdminToken, warmApi } from "./api.js";
+import KidsStudio from "./views/KidsStudio.jsx";
 import "./auth.css";
 import "./style.css";
 import "./diagnostics.css";
@@ -27,7 +28,7 @@ function App() {
   const [authKey, setAuthKey] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
-  const [view, setView] = useState("Início");
+  const [view, setView] = useState("Kids Studio");
   const [products, setProducts] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [integrations, setIntegrations] = useState([]);
@@ -236,23 +237,23 @@ function App() {
       <header className="topbar"><div><span className="kicker">HERMES PRO / MONEY OPERATIONS</span><h1>{view}</h1></div><BrazilClock /><div className="top-actions"><span className="api-label"><i className={online ? "online" : "offline"}></i>{online ? "Backend conectado" : "Backend indisponível"}</span><button className="icon-button" onClick={runDiagnostics}>⌁</button><button className="icon-button" onClick={refresh}>↻</button><button className="text-button" onClick={logout}>Sair</button><button className="avatar">W</button></div></header>
       {notice && <div className="notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
       {busy && <div className="loading-line"><i /> sincronizando dados reais…</div>}
-      {view === "Início" && <Home dashboard={dashboard} products={products} jobs={jobs} go={setView} select={selectProduct} diagnostics={diagnostics} runDiagnostics={runDiagnostics} />}
+      {view === "Kids Studio" && <KidsStudio jobs={jobs} integrations={integrations} online={online} onRefresh={refresh} />}
       {view === "Hermes" && <ChatView chat={chat} input={chatInput} setInput={setChatInput} send={sendChat} />}
-      {view === "Canais" && <RevenueChannels integrations={integrations} />}
-      {view === "Radar" && <RadarView />}
-      {view === "Fábrica" && <Factory topic={topic} setTopic={setTopic} submit={createProduct} products={products} action={action} />}
-      {view === "Produtos" && <Products items={products} select={selectProduct} />}
-      {view === "Jobs" && <Jobs jobs={jobs} products={products} action={action} />}
-      {view === "Studio" && <Studio product={selected || products[0]} notify={setNotice} refresh={refresh} />}
-      {view === "Publicação" && <Publish product={selected || products[0]} integrations={integrations} />}
-      {view === "Vendas" && <SalesView data={sales} load={loadSales} />}
-      {view === "Analytics" && <AnalyticsView data={analytics} load={loadAnalytics} />}
-      {view === "Experimentos" && <Experiments products={products} radar={radar} />}
+      
+      
+      
+      
+      {view === "Atividades" && <Jobs jobs={jobs} products={products} action={action} />}
+      
+      
+      
+      
+      
       {view === "Agentes" && <Agents />}
-      {view === "Automação" && <Automation jobs={jobs} />}
+      
       {view === "Integrações" && <Integrations items={integrations} diagnostics={diagnostics} runDiagnostics={runDiagnostics} />}
-      {view === "Logs" && <Logs jobs={jobs} />}
-      {view === "Guias" && <Guides />}
+      
+      
     </main>
   </div>;
 }
