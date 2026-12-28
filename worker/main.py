@@ -1167,7 +1167,7 @@ async def recover_pending(store: PersistentStore, queue: JobQueue) -> None:
             "pending",
             error_message=job.get("error_message"),
         )
-        if job["job_type"] == "product_generation":
+        if job["job_type"] in {"product_generation", "video_generation"}:
             payload = job.get("payload") or {}
             if payload.get("priority") is True:
                 await queue.enqueue_priority(str(job["id"]))
@@ -1198,12 +1198,14 @@ async def _job_heartbeat(store: PersistentStore, job_id: str, stop: asyncio.Even
                 logger.exception("job heartbeat failed job=%s", job_id)
 
 
-async def _run_job_with_lease(store: PersistentStore, queue: JobQueue, job_id: str, *, agent: bool) -> None:
+async def _run_job_with_lease(store: PersistentStore, queue: JobQueue, job_id: str, *, agent: bool, video: bool = False) -> None:
     stop = asyncio.Event()
     heartbeat = asyncio.create_task(_job_heartbeat(store, job_id, stop))
     try:
         if agent:
             await process_agent(job_id, store, get_settings(), queue)
+        elif video:
+            await process_video(job_id, store, queue)
         else:
             await process_product(job_id, store, queue)
     finally:
@@ -1330,11 +1332,13 @@ async def run(queue_instance: JobQueue | None = None) -> None:
                 continue
             job_id = await queue.dequeue(timeout=5)
             if job_id:
-                logger.info("dequeued product job=%s", job_id)
+                durable_job = await store.get_job(job_id)
+                is_video_job = bool(durable_job and durable_job.get("job_type") == "video_generation")
+                logger.info("dequeued %s job=%s", "video" if is_video_job else "product", job_id)
                 try:
-                    await _run_job_with_lease(store, queue, job_id, agent=False)
+                    await _run_job_with_lease(store, queue, job_id, agent=False, video=is_video_job)
                 finally:
-                    _release_worker_memory("product")
+                    _release_worker_memory("video" if is_video_job else "product")
     finally:
         if owns_queue:
             await queue.close()
