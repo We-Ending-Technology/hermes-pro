@@ -7,9 +7,7 @@ import "./style.css";
 import "./diagnostics.css";
 
 const NAV = [
-  ["⌂", "Início"], ["✦", "Hermes"], ["⌁", "Radar"], ["⚗", "Fábrica"], ["◈", "Produtos"],
-  ["▣", "Studio"], ["↗", "Publicação"], ["$", "Vendas"], ["◌", "Analytics"], ["◇", "Experimentos"],
-["◉", "Canais"], ["◎", "Agentes"], ["⟳", "Automação"], ["⌘", "Integrações"], ["≡", "Logs"], ["?", "Guias"], ["▤", "Jobs"]
+  ["✦", "Hermes"], ["▣", "Kids Studio"], ["◎", "Agentes"], ["▤", "Atividades"], ["⌘", "Integrações"]
 ];
 
 const DEFAULT_RADAR = { demand: 80, competition: 45, differentiation: 75, production_difficulty: 35, pricing_potential: 70, audience_clarity: 85 };
