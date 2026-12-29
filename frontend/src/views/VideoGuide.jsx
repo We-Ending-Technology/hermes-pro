@@ -47,8 +47,8 @@ export default function VideoGuide() {
             <span>MODELOS E FERRAMENTAS</span>
             <h2>Operação sem serviços pagos</h2>
           </div>
-          <p>Gemini 3.1 Flash-Lite opera somente quando AI_FREE_TIER_ONLY está habilitado e o fallback pago está desligado. A disponibilidade e os limites dependem da quota gratuita do projeto Google.</p>
-          <p>Piper TTS e FFmpeg executam a narração e a renderização localmente no worker. Não é necessário comprar créditos de geração de vídeo.</p>
+          <p>Gemini 3.1 Flash-Lite cria o roteiro original em português e só é chamado com AI_FREE_TIER_ONLY habilitado e fallback pago desligado. A disponibilidade depende da quota gratuita do projeto Google.</p>
+          <p>Importante: esta fábrica não usa um modelo generativo de vídeo como Sora ou Seedance. Piper TTS gera a voz brasileira localmente; FFmpeg monta cenas gráficas originais, legendas e áudio em MP4. Assim, não há créditos pagos de vídeo, mas o estilo é editorial/tipográfico, não cenas cinematográficas geradas por IA.</p>
           <p>O envio usa a quota diária da YouTube Data API. O Hermes não altera automaticamente vídeos privados para públicos.</p>
         </article>
         <article className="video-form">
