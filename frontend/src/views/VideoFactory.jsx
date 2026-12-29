@@ -227,9 +227,17 @@ export default function VideoFactory() {
                 <h3>{item.title || item.topic}</h3>
                 <p>{item.topic}</p>
                 {item.error_message && <div className="video-card-error">{item.error_message}</div>}
+                {item.preview_url && (
+                  <div className="video-preview">
+                    <video controls preload="metadata" playsInline src={item.preview_url}>
+                      Seu navegador não conseguiu reproduzir este MP4.
+                    </video>
+                    <span>Prévia do vídeo produzido pelo Hermes</span>
+                  </div>
+                )}
                 <div className="video-card-actions">
                   {item.preview_url && (
-                    <a href={item.preview_url} target="_blank" rel="noreferrer">Assistir MP4</a>
+                    <a href={item.preview_url} target="_blank" rel="noreferrer">Abrir MP4 em nova aba</a>
                   )}
                   {item.youtube_url && (
                     <a href={item.youtube_url} target="_blank" rel="noreferrer">Abrir no YouTube</a>
