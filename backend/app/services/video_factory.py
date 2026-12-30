@@ -296,18 +296,23 @@ async def render_video(script: dict[str, Any], video_id: str, *, aspect_ratio: s
     output_root = Path(os.getenv("HERMES_VIDEO_DIR", "/tmp/hermes-videos")).resolve()
     work_dir = output_root / video_id
     work_dir.mkdir(parents=True, exist_ok=True)
-    voice_dir = Path(os.getenv("HERMES_PIPER_DIR", "/tmp/hermes-piper")).resolve()
-    model_path = voice_dir / "pt_BR-faber-medium.onnx"
-    config_path = voice_dir / "pt_BR-faber-medium.onnx.json"
-
-    await _download_voice_file(VOICE_MODEL_URL, model_path, expected_sha256=VOICE_MODEL_SHA256)
-    await _download_voice_file(VOICE_CONFIG_URL, config_path)
     narration = " ".join(str(scene["narration"]).strip() for scene in scenes)
     audio_path = work_dir / "narration.wav"
-    piper_command = [sys.executable, "-m", "piper", "-m", str(model_path), "-f", str(audio_path), "--", narration]
-    code, output = await _run_process(piper_command, timeout=600)
-    if code != 0 or not audio_path.exists() or audio_path.stat().st_size < 10_000:
-        raise RuntimeError("A narração Piper falhou: " + output)
+    mp3_path = work_dir / "narration.mp3"
+    try:
+        from gtts import gTTS
+        tts = gTTS(text=narration, lang="pt", tld="com.br", slow=False, timeout=(10, 45), retries=3)
+        await asyncio.to_thread(tts.save, str(mp3_path))
+        import imageio_ffmpeg
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        code, output = await _run_process(
+            [ffmpeg, "-y", "-i", str(mp3_path), "-ar", "22050", "-ac", "1", "-c:a", "pcm_s16le", str(audio_path)],
+            timeout=120,
+        )
+        if code != 0 or not audio_path.exists() or audio_path.stat().st_size < 10_000:
+            raise RuntimeError("FFmpeg não conseguiu preparar a narração: " + output)
+    except Exception as exc:
+        raise RuntimeError("A narração gratuita em português falhou: " + str(exc)[:400]) from exc
 
     with wave.open(str(audio_path), "rb") as audio_file:
         duration = audio_file.getnframes() / float(audio_file.getframerate())
