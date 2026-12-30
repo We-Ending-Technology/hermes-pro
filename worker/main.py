@@ -1487,6 +1487,7 @@ async def run(queue_instance: JobQueue | None = None) -> None:
     last_heartbeat = 0.0
     last_memory_cleanup = loop.time()
     last_recovery = loop.time()
+    last_video_upload_scan = loop.time() - 60
     last_recovery_probe_tick = loop.time() - 86400
     last_database_probe = 0.0
     database_ready = False
@@ -1563,6 +1564,17 @@ async def run(queue_instance: JobQueue | None = None) -> None:
                 except Exception:
                     logger.exception("job recovery scan failed; worker will continue")
                 last_recovery = loop.time()
+            if now - last_video_upload_scan >= 60:
+                try:
+                    queued_uploads = await asyncio.wait_for(
+                        enqueue_ready_video_uploads(store, queue),
+                        timeout=20,
+                    )
+                    if queued_uploads:
+                        logger.info("automatic private YouTube uploads queued=%s", queued_uploads)
+                except Exception:
+                    logger.exception("automatic private YouTube upload scan failed; will retry")
+                last_video_upload_scan = loop.time()
             agent_job_id = await queue.dequeue_agent(timeout=1)
             if agent_job_id:
                 logger.info("dequeued agent job=%s", agent_job_id)
