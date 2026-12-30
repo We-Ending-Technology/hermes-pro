@@ -1096,6 +1096,7 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                     thumbnail_path=thumbnail_path,
                     upload_session_url=asset.get("youtube_upload_session_url"),
                     on_session_created=persist_upload_session,
+                    made_for_kids=bool(script.get("made_for_kids")),
                 )
             except HTTPException as exc:
                 if exc.status_code == 409:
