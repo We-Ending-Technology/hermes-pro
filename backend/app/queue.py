@@ -5,6 +5,7 @@ from typing import Any
 from redis.asyncio import Redis
 
 QUEUE_NAME = "hermes:jobs:product_generation"
+VIDEO_QUEUE_NAME = "hermes:jobs:video_generation"
 AGENT_QUEUE_NAME = "hermes:jobs:agent_run"
 PROCESSING_QUEUE_NAME = "hermes:jobs:processing"
 AGENT_PROCESSING_QUEUE_NAME = "hermes:jobs:agent_processing"
@@ -101,6 +102,8 @@ class JobQueue:
         await self.redis.lpush(QUEUE_NAME, json.dumps({"job_id": job_id}))
     async def enqueue_priority(self, job_id: str):
         await self.redis.rpush(QUEUE_NAME, json.dumps({"job_id": job_id}))
+    async def enqueue_video(self, job_id: str):
+        await self.redis.lpush(VIDEO_QUEUE_NAME, json.dumps({"job_id": job_id}))
     async def enqueue_agent(self, job_id: str):
         await self.redis.lpush(AGENT_QUEUE_NAME, json.dumps({"job_id": job_id}))
     async def _move(self, source: str, processing: str, timeout: int):
@@ -109,6 +112,8 @@ class JobQueue:
         return str(json.loads(raw)["job_id"])
     async def dequeue_agent(self, timeout: int = 1):
         return await self._move(AGENT_QUEUE_NAME, AGENT_PROCESSING_QUEUE_NAME, timeout)
+    async def dequeue_video(self, timeout: int = 1):
+        return await self._move(VIDEO_QUEUE_NAME, PROCESSING_QUEUE_NAME, timeout)
     async def dequeue(self, timeout: int = 10):
         return await self._move(QUEUE_NAME, PROCESSING_QUEUE_NAME, timeout)
     async def ack(self, job_id: str, *, agent: bool = False):
@@ -128,6 +133,7 @@ class JobQueue:
     async def depths(self):
         return {
             "product": int(await self.redis.llen(QUEUE_NAME)),
+            "video": int(await self.redis.llen(VIDEO_QUEUE_NAME)),
             "agent": int(await self.redis.llen(AGENT_QUEUE_NAME)),
             "processing": int(await self.redis.llen(PROCESSING_QUEUE_NAME)),
             "agent_processing": int(await self.redis.llen(AGENT_PROCESSING_QUEUE_NAME)),
