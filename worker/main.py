@@ -1385,6 +1385,14 @@ async def run(queue_instance: JobQueue | None = None) -> None:
                 logger.info("dequeued video job=%s", video_job_id)
                 try:
                     await _run_job_with_lease(store, queue, video_job_id, agent=False, video=True)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("video queue dispatch failed job=%s; acknowledging malformed or unrecoverable item", video_job_id)
+                    try:
+                        await queue.ack(video_job_id, agent=False)
+                    except Exception:
+                        logger.exception("could not acknowledge failed video queue item job=%s", video_job_id)
                 finally:
                     _release_worker_memory("video")
                 continue
@@ -1393,6 +1401,14 @@ async def run(queue_instance: JobQueue | None = None) -> None:
                 logger.info("dequeued product job=%s", job_id)
                 try:
                     await _run_job_with_lease(store, queue, job_id, agent=False, video=False)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("product queue dispatch failed job=%s", job_id)
+                    try:
+                        await queue.ack(job_id, agent=False)
+                    except Exception:
+                        logger.exception("could not acknowledge failed product queue item job=%s", job_id)
                 finally:
                     _release_worker_memory("product")
     finally:
