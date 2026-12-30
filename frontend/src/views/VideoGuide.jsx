@@ -48,7 +48,7 @@ export default function VideoGuide() {
             <h2>Operação sem serviços pagos</h2>
           </div>
           <p>No modo infantil atual, o roteiro é montado por um template local determinístico, sem consumir cota de IA. Gemini só entra em outros fluxos quando a configuração gratuita está habilitada.</p>
-          <p>Importante: esta fábrica não usa um modelo generativo de vídeo como Sora ou Seedance. gTTS gera a narração em português; FFmpeg monta cenas gráficas originais em 360p, com uma thread, legendas e áudio em MP4. O MP4 e a thumbnail ficam em uma tabela privada do PostgreSQL para contornar a indisponibilidade temporária do Supabase Storage. Assim, não há créditos pagos de vídeo, mas o estilo é editorial/tipográfico, não cenas cinematográficas geradas por IA.</p>
+          <p>Importante: esta fábrica não usa um modelo generativo de vídeo como Sora ou Seedance. gTTS gera a narração em português; FFmpeg monta cenas gráficas originais em 360p, com uma thread, legendas e áudio em MP4. O MP4 e a thumbnail ficam codificados nos campos persistentes do registro de vídeo no PostgreSQL, sem depender de bucket externo; cada MP4 tem limite de 8 MB para proteger a cota gratuita. Assim, não há créditos pagos de vídeo, mas o estilo é editorial/tipográfico, não cenas cinematográficas geradas por IA.</p>
           <p>O envio usa a quota diária da YouTube Data API. O Hermes não altera automaticamente vídeos privados para públicos.</p>
         </article>
         <article className="video-form">

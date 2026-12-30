@@ -20,7 +20,7 @@ VOICE_MODEL_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/p
 VOICE_CONFIG_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json"
 VOICE_MODEL_SHA256 = "75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc"
 MAX_VIDEO_SECONDS = 180
-MAX_VIDEO_BYTES = 16 * 1024 * 1024
+MAX_VIDEO_BYTES = 8 * 1024 * 1024
 
 
 @dataclass(frozen=True)

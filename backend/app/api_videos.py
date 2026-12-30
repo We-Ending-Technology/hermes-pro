@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -206,6 +207,22 @@ async def download_video_file(video_id: str) -> Response:
     object_path = str(row.get("video_path") or "")
     if not object_path:
         raise HTTPException(status_code=404, detail="O arquivo MP4 ainda não foi armazenado.")
+    if object_path.startswith("dbdata://"):
+        try:
+            payload = base64.b64decode(object_path.split(",", 1)[1], validate=True)
+        except (IndexError, ValueError) as exc:
+            logger.exception("invalid PostgreSQL MP4 payload video=%s", video_id)
+            raise HTTPException(status_code=500, detail="O MP4 persistente está inválido.") from exc
+        return Response(
+            content=payload,
+            media_type="video/mp4",
+            headers={
+                "Content-Length": str(len(payload)),
+                "Content-Disposition": f'inline; filename="{video_id}.mp4"',
+                "Cache-Control": "private, max-age=300",
+                "Accept-Ranges": "none",
+            },
+        )
     if object_path.startswith("db://"):
         db, _ = _runtime()
         blobs = await db.select(

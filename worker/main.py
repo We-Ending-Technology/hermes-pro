@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import ctypes
 import gc
 import json
@@ -1024,7 +1025,14 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
             local_dir.mkdir(parents=True, exist_ok=True)
             local_video = local_dir / "final.mp4"
             local_thumbnail = local_dir / "thumbnail.jpg"
-            if video_path.startswith("db://"):
+            if video_path.startswith("dbdata://"):
+                try:
+                    local_video.write_bytes(base64.b64decode(video_path.split(",", 1)[1], validate=True))
+                    if thumbnail_path.startswith("dbdata://"):
+                        local_thumbnail.write_bytes(base64.b64decode(thumbnail_path.split(",", 1)[1], validate=True))
+                except (IndexError, ValueError) as exc:
+                    raise RuntimeError("O MP4 persistente no PostgreSQL está inválido.") from exc
+            elif video_path.startswith("db://"):
                 blob_rows = await store.db.select(
                     "hermes_video_blobs",
                     params={"select": "mp4,thumbnail", "video_id": f"eq.{video_id}", "limit": "1"},
@@ -1064,20 +1072,16 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                     "format": str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
                 },
             }
-            video_object_path = f"db://{video_id}/final.mp4"
-            thumbnail_object_path = f"db://{video_id}/thumbnail.jpg"
-            logger.info("durable PostgreSQL video storage started video=%s bytes=%s", video_id, rendered.video_bytes)
-            await store.db.upsert(
-                "hermes_video_blobs",
-                {
-                    "video_id": video_id,
-                    "mp4": Path(video_path).read_bytes(),
-                    "thumbnail": Path(thumbnail_path).read_bytes(),
-                    "updated_at": datetime.now(timezone.utc).isoformat(),
-                },
-                conflict="video_id",
+            video_data = Path(video_path).read_bytes()
+            thumbnail_data = Path(thumbnail_path).read_bytes()
+            video_object_path = "dbdata://video/mp4;base64," + base64.b64encode(video_data).decode("ascii")
+            thumbnail_object_path = "dbdata://image/jpeg;base64," + base64.b64encode(thumbnail_data).decode("ascii")
+            logger.info(
+                "durable PostgreSQL row storage completed video=%s mp4_bytes=%s thumbnail_bytes=%s",
+                video_id,
+                len(video_data),
+                len(thumbnail_data),
             )
-            logger.info("durable PostgreSQL video storage completed video=%s", video_id)
             asset = await store.db.update(
                 "hermes_video_assets",
                 {
