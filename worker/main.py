@@ -903,7 +903,8 @@ async def process_product(job_id: str, store: PersistentStore, queue: JobQueue) 
 async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) -> None:
     """Generate, audit and upload one video privately; public publishing is a separate approval action."""
     from fastapi import HTTPException
-    from backend.app.services.video_factory import parse_and_audit_script, render_video, video_script_prompt
+    from backend.app.services.video_factory import build_kids_script, parse_and_audit_script, render_video, video_script_prompt
+    from backend.app.services.storage import SupabaseStorage
     from backend.app.services.youtube_upload import (
         get_video_processing_status,
         upload_video_private,
@@ -929,7 +930,7 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
     asset = rows[0]
     attempts = int(job.get("attempts") or 0) + 1
     await store.update_job(job_id, "running", attempts=attempts)
-    action = str(payload.get("action") or "generate_and_upload_private")
+    action = str(payload.get("action") or "render_only")
     now = datetime.now(timezone.utc).isoformat()
 
     try:
@@ -957,31 +958,43 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
         script = asset.get("script") or {}
         audit_report = asset.get("audit_report") or {}
         if action != "upload_private":
-            budget = await get_ai_budget_status(store.db)
-            if not budget.get("allowed"):
-                message = str(budget.get("message") or "Orçamento de IA bloqueado.")
-                await store.db.update(
-                    "hermes_video_assets",
-                    {"status": "paused", "error_message": message[:1000], "updated_at": now},
-                    where={"id": f"eq.{video_id}"},
-                )
-                await store.update_job(job_id, "paused", attempts=attempts, error_message=message[:1000])
-                return
-
+            content_mode = str(payload.get("content_mode") or "general")
             await store.db.update(
                 "hermes_video_assets",
                 {"status": "scripting", "error_message": None, "updated_at": now},
                 where={"id": f"eq.{video_id}"},
             )
-            system, prompt = video_script_prompt(
-                str(asset.get("topic") or payload.get("topic") or ""),
-                target_seconds=int(asset.get("target_duration_seconds") or payload.get("target_duration_seconds") or 90),
-                aspect_ratio=str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
-            )
-            response = await build_ai_gateway(settings).complete(prompt, system=system)
-            script, script_audit = parse_and_audit_script(response.content)
-            audit_report = {"script": script_audit, "source_policy": script["source_policy"]}
-            await store.db.update(
+            if content_mode == "kids":
+                script, script_audit = build_kids_script(
+                    str(asset.get("topic") or payload.get("topic") or ""),
+                    target_seconds=int(asset.get("target_duration_seconds") or payload.get("target_duration_seconds") or 60),
+                )
+                audit_report = {
+                    "script": script_audit,
+                    "source_policy": "original_offline_template",
+                    "made_for_kids": True,
+                    "ai_cost": 0,
+                }
+            else:
+                budget = await get_ai_budget_status(store.db)
+                if not budget.get("allowed"):
+                    message = str(budget.get("message") or "Orçamento de IA bloqueado.")
+                    await store.db.update(
+                        "hermes_video_assets",
+                        {"status": "paused", "error_message": message[:1000], "updated_at": now},
+                        where={"id": f"eq.{video_id}"},
+                    )
+                    await store.update_job(job_id, "paused", attempts=attempts, error_message=message[:1000])
+                    return
+                system, prompt = video_script_prompt(
+                    str(asset.get("topic") or payload.get("topic") or ""),
+                    target_seconds=int(asset.get("target_duration_seconds") or payload.get("target_duration_seconds") or 90),
+                    aspect_ratio=str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
+                )
+                response = await build_ai_gateway(settings).complete(prompt, system=system)
+                script, script_audit = parse_and_audit_script(response.content)
+                audit_report = {"script": script_audit, "source_policy": script["source_policy"]}
+            asset = await store.db.update(
                 "hermes_video_assets",
                 {
                     "title": script["title"],
@@ -1000,6 +1013,17 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
             raise RuntimeError("O roteiro salvo não está disponível para renderização.")
         video_path = str(asset.get("video_path") or "")
         thumbnail_path = str(asset.get("thumbnail_path") or "")
+        if action == "upload_private" and video_path and not Path(video_path).is_file():
+            storage = SupabaseStorage(settings, bucket="hermes-videos")
+            local_dir = Path(os.getenv("HERMES_VIDEO_DIR", "/tmp/hermes-videos")) / video_id
+            local_dir.mkdir(parents=True, exist_ok=True)
+            local_video = local_dir / "final.mp4"
+            local_thumbnail = local_dir / "thumbnail.jpg"
+            local_video.write_bytes(await storage.download(video_path))
+            if thumbnail_path:
+                local_thumbnail.write_bytes(await storage.download(thumbnail_path))
+            video_path = str(local_video)
+            thumbnail_path = str(local_thumbnail)
         if not video_path or not Path(video_path).is_file() or not thumbnail_path or not Path(thumbnail_path).is_file():
             await store.db.update(
                 "hermes_video_assets",
@@ -1023,23 +1047,31 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                     "format": str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
                 },
             }
+            storage = SupabaseStorage(settings, bucket="hermes-videos")
+            video_object_path = f"{video_id}/final.mp4"
+            thumbnail_object_path = f"{video_id}/thumbnail.jpg"
+            logger.info("permanent video storage upload started video=%s bytes=%s", video_id, rendered.video_bytes)
+            await storage.upload(video_object_path, Path(video_path).read_bytes(), "video/mp4")
+            await storage.upload(thumbnail_object_path, Path(thumbnail_path).read_bytes(), "image/jpeg")
+            logger.info("permanent video storage upload completed video=%s", video_id)
             asset = await store.db.update(
                 "hermes_video_assets",
                 {
-                    "video_path": video_path,
-                    "thumbnail_path": thumbnail_path,
+                    "video_path": video_object_path,
+                    "thumbnail_path": thumbnail_object_path,
                     "captions_srt": rendered.captions_srt,
                     "duration_seconds": rendered.duration_seconds,
                     "video_bytes": rendered.video_bytes,
                     "audit_report": audit_report,
                     "status": "ready_for_review",
+                    "privacy_status": "private",
                     "error_message": None,
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 },
                 where={"id": f"eq.{video_id}"},
             )
 
-        if action in {"generate_and_upload_private", "upload_private"}:
+        if action == "upload_private":
             await store.db.update(
                 "hermes_video_assets",
                 {"status": "uploading_private", "updated_at": datetime.now(timezone.utc).isoformat()},
