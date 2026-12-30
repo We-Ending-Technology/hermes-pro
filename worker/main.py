@@ -1021,7 +1021,7 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
             raise RuntimeError("O roteiro salvo não está disponível para renderização.")
         video_path = str(asset.get("video_path") or "")
         thumbnail_path = str(asset.get("thumbnail_path") or "")
-        if action in {"upload_private", "generate_and_upload_private"} and video_path and not Path(video_path).is_file():
+        if video_path and (video_path.startswith(("dbdata://", "db://")) or not Path(video_path).is_file()):
             local_dir = Path(os.getenv("HERMES_VIDEO_DIR", "/tmp/hermes-videos")) / video_id
             local_dir.mkdir(parents=True, exist_ok=True)
             local_video = local_dir / "final.mp4"
@@ -1226,7 +1226,7 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
 
 async def ensure_initial_kids_video(store: PersistentStore, queue: JobQueue) -> bool:
     """Create the first kids video from the worker, independent of a browser visit."""
-    key = "video:hermes-kids-amizade-respeito-bootstrap-v1"
+    key = "video:hermes-kids-amizade-respeito-bootstrap-v2"
     existing = await store.db.select("hermes_video_assets", params={"select": "id,status", "idempotency_key": f"eq.{key}", "limit": "1"})
     if existing:
         return False
