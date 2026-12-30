@@ -1225,22 +1225,43 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
 
 
 async def ensure_initial_kids_video(store: PersistentStore, queue: JobQueue) -> bool:
-    """Create the first kids video from the worker, independent of a browser visit."""
-    key = "video:hermes-kids-amizade-respeito-bootstrap-v2"
-    existing = await store.db.select("hermes_video_assets", params={"select": "id,status", "idempotency_key": f"eq.{key}", "limit": "1"})
+    """Queue one original kids episode per UTC day, without depending on a browser visit."""
+    current = datetime.now(timezone.utc)
+    day_key = current.date().isoformat()
+    key = f"video:hermes-kids-daily-{day_key}"
+    day_start = current.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    existing = await store.db.select(
+        "hermes_video_assets",
+        params={"select": "id,status", "idempotency_key": f"eq.{key}", "limit": "1"},
+    )
+    if not existing:
+        existing = await store.db.select(
+            "hermes_video_assets",
+            params={"select": "id,status", "created_at": f"gte.{day_start}", "limit": "1"},
+        )
     if existing:
         return False
-    now = datetime.now(timezone.utc).isoformat()
+    topics = [
+        "Amizade e respeito",
+        "O carrinho de sorvete das cores",
+        "A dança dos animais",
+        "Contando estrelas com os amigos",
+        "O passeio do patinho",
+        "Hora de guardar os brinquedos",
+        "A aventura no parque",
+    ]
+    topic = topics[current.timetuple().tm_yday % len(topics)]
+    now = current.isoformat()
     video_id = str(uuid4())
-    job = await store.db.insert("hermes_jobs", {"job_type": "video_generation", "status": "pending", "attempts": 0, "max_attempts": 3, "payload": {"video_id": video_id, "topic": "Amizade e respeito", "aspect_ratio": "16:9", "target_duration_seconds": 60, "action": "generate_and_upload_private", "content_mode": "kids"}, "idempotency_key": key, "created_at": now, "updated_at": now})
+    job = await store.db.insert("hermes_jobs", {"job_type": "video_generation", "status": "pending", "attempts": 0, "max_attempts": 3, "payload": {"video_id": video_id, "topic": topic, "aspect_ratio": "16:9", "target_duration_seconds": 60, "action": "generate_and_upload_private", "content_mode": "kids"}, "idempotency_key": key, "created_at": now, "updated_at": now})
     try:
-        await store.db.insert("hermes_video_assets", {"id": video_id, "job_id": job["id"], "topic": "Amizade e respeito", "idempotency_key": key, "aspect_ratio": "16:9", "target_duration_seconds": 60, "status": "queued", "privacy_status": "private", "approval_status": "pending", "script": {}, "audit_report": {}, "created_at": now, "updated_at": now})
+        await store.db.insert("hermes_video_assets", {"id": video_id, "job_id": job["id"], "topic": topic, "idempotency_key": key, "aspect_ratio": "16:9", "target_duration_seconds": 60, "status": "queued", "privacy_status": "private", "approval_status": "pending", "script": {}, "audit_report": {}, "created_at": now, "updated_at": now})
         await queue.enqueue_video(str(job["id"]))
-        logger.info("initial kids video queued automatically video=%s job=%s", video_id, job["id"])
+        logger.info("daily kids video queued automatically video=%s job=%s topic=%s", video_id, job["id"], topic)
         return True
     except Exception:
-        logger.exception("initial kids video enqueue/persistence failed video=%s", video_id)
-        await store.update_job(str(job["id"]), "failed", error_message="Falha ao registrar a primeira produção audiovisual.")
+        logger.exception("daily kids video enqueue/persistence failed video=%s", video_id)
+        await store.update_job(str(job["id"]), "failed", error_message="Falha ao registrar a produção audiovisual diária.")
         raise
 
 async def recover_pending(store: PersistentStore, queue: JobQueue) -> None:
