@@ -1288,7 +1288,8 @@ async def run(queue_instance: JobQueue | None = None) -> None:
     owns_queue = queue_instance is None
     queue = queue_instance or JobQueue(settings.redis_url)
     await queue.ensure_available()
-    logger.info("Hermes Pro worker started; autonomous=%s; queue_backend=%s", settings.autonomy_enabled, queue.backend)
+    supabase_host = (settings.supabase_url or "").split("//")[-1].split("/")[0] or "unset"
+    logger.info("Hermes Pro worker started; autonomous=%s; queue_backend=%s; db_backend=%s; supabase_host=%s", settings.autonomy_enabled, queue.backend, store.db.backend, supabase_host)
     loop = asyncio.get_running_loop()
     last_autonomy_tick = 0.0
     last_supervision_tick = 0.0
