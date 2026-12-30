@@ -47,10 +47,20 @@ export default function VideoFactory() {
 
   const load = useCallback(async () => {
     try {
-      const [videos, youtube] = await Promise.all([
+      let [videos, youtube] = await Promise.all([
         call("/api/v1/videos"),
         call("/api/youtube/connection/status"),
       ]);
+      if (youtube?.connected) {
+        try {
+          const queued = await call("/api/v1/videos/auto-upload-ready", { method: "POST" });
+          if (Number(queued?.enqueued) > 0) {
+            videos = await call("/api/v1/videos");
+          }
+        } catch (queueError) {
+          console.warn("Auto-upload de vídeos prontos será repetido na próxima atualização.", queueError);
+        }
+      }
       setItems(Array.isArray(videos?.items) ? videos.items : []);
       setConnected(Boolean(youtube?.connected));
       setChannel(youtube?.channel_title || youtube?.google_email || "");
