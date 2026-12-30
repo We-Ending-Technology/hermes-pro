@@ -202,7 +202,7 @@ export default function VideoFactory() {
           <button className="video-primary" type="submit" disabled={busy || topic.trim().length < 5}>
             {busy ? "Registrando produção…" : "Iniciar produção"}
           </button>
-          <p className="video-footnote">Roteiro infantil local sem custo de IA · voz Piper pt-BR · edição FFmpeg · armazenamento privado permanente.</p>
+          <p className="video-footnote">Roteiro infantil local sem custo de IA · narração gratuita em português · edição FFmpeg · armazenamento privado permanente.</p>
         </form>
 
         <section className="video-list">
