@@ -1366,20 +1366,27 @@ async def run(queue_instance: JobQueue | None = None) -> None:
     queue = queue_instance or JobQueue(settings.redis_url)
     await queue.ensure_available()
     lock_token = f"{os.getenv('RENDER_INSTANCE_ID') or os.getenv('HOSTNAME') or 'hermes-worker'}:{uuid4()}"
-    try:
-        while not await queue.redis.set(
-            WORKER_LOCK_KEY,
-            lock_token,
-            nx=True,
-            ex=WORKER_LOCK_TTL_SECONDS,
-        ):
-            logger.info("worker standby: another Render instance owns the worker lease")
+    while True:
+        try:
+            acquired = await queue.redis.set(
+                WORKER_LOCK_KEY,
+                lock_token,
+                nx=True,
+                ex=WORKER_LOCK_TTL_SECONDS,
+            )
+        except asyncio.CancelledError:
+            if owns_queue:
+                await queue.close()
+            await store.db.close()
+            raise
+        except Exception:
+            logger.exception("worker leader lock unavailable; retrying without processing jobs")
             await asyncio.sleep(10)
-    except asyncio.CancelledError:
-        if owns_queue:
-            await queue.close()
-        await store.db.close()
-        raise
+            continue
+        if acquired:
+            break
+        logger.info("worker standby: another Render instance owns the worker lease")
+        await asyncio.sleep(10)
     parent_task = asyncio.current_task()
     lease_task = asyncio.create_task(_maintain_worker_lease(queue.redis, lock_token, parent_task))
     supabase_host = (settings.supabase_url or "").split("//")[-1].split("/")[0] or "unset"
