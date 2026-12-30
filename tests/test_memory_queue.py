@@ -44,3 +44,17 @@ def test_memory_queue_removes_duplicate_processing_entries():
         assert (await queue.depths())["processing"] == 0
         await queue.close()
     asyncio.run(scenario())
+
+
+def test_memory_video_queue_dispatches_to_shared_processing_list():
+    async def scenario():
+        queue = JobQueue()
+        await queue.enqueue_video("video-1")
+        assert (await queue.depths())["video"] == 1
+        assert await queue.dequeue_video(timeout=1) == "video-1"
+        assert (await queue.depths())["video"] == 0
+        assert (await queue.depths())["processing"] == 1
+        await queue.ack("video-1")
+        assert (await queue.depths())["processing"] == 0
+        await queue.close()
+    asyncio.run(scenario())
