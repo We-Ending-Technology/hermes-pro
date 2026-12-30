@@ -379,7 +379,7 @@ async def render_video(script: dict[str, Any], video_id: str, *, aspect_ratio: s
 
 def build_kids_script(topic: str, *, target_seconds: int = 60) -> tuple[dict[str, Any], dict[str, Any]]:
     """Create a locally generated, age-appropriate educational mini-story without paid AI."""
-    subject = re.sub(r"[^\\w\\sÀ-ÿ,.-]", "", str(topic or "amizade")).strip()[:90] or "amizade"
+    subject = re.sub(r"[^\w\sÀ-ÿ,.-]", "", str(topic or "amizade")).strip()[:90] or "amizade"
     title = f"Tico, o tatu: aprendendo sobre {subject}"
     scenes = [
         {
