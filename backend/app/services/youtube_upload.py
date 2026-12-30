@@ -31,6 +31,7 @@ async def upload_video_private(
     thumbnail_path: str | None = None,
     upload_session_url: str | None = None,
     on_session_created: Callable[[str], Awaitable[None]] | None = None,
+    made_for_kids: bool = False,
 ) -> dict[str, Any]:
     path = Path(video_path)
     if not path.is_file():
@@ -50,7 +51,7 @@ async def upload_video_private(
         },
         "status": {
             "privacyStatus": "private",
-            "selfDeclaredMadeForKids": False,
+            "selfDeclaredMadeForKids": bool(made_for_kids),
         },
     }
     headers = {
