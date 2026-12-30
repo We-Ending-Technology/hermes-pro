@@ -301,7 +301,7 @@ async def render_video(script: dict[str, Any], video_id: str, *, aspect_ratio: s
     mp3_path = work_dir / "narration.mp3"
     try:
         from gtts import gTTS
-        tts = gTTS(text=narration, lang="pt", tld="com.br", slow=False, timeout=(10, 45))
+        tts = gTTS(text=narration, lang="pt", tld="com.br", slow=False, lang_check=False, timeout=(10, 45))
         await asyncio.to_thread(tts.save, str(mp3_path))
         import imageio_ffmpeg
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
