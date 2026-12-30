@@ -1222,6 +1222,27 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
         logger.exception("video_generation failed job=%s video=%s", job_id, video_id)
 
 
+
+
+async def ensure_initial_kids_video(store: PersistentStore, queue: JobQueue) -> bool:
+    """Create the first kids video from the worker, independent of a browser visit."""
+    key = "video:hermes-kids-amizade-respeito-bootstrap-v1"
+    existing = await store.db.select("hermes_video_assets", params={"select": "id,status", "idempotency_key": f"eq.{key}", "limit": "1"})
+    if existing:
+        return False
+    now = datetime.now(timezone.utc).isoformat()
+    video_id = str(uuid4())
+    job = await store.db.insert("hermes_jobs", {"job_type": "video_generation", "status": "pending", "attempts": 0, "max_attempts": 3, "payload": {"video_id": video_id, "topic": "Amizade e respeito", "aspect_ratio": "16:9", "target_duration_seconds": 60, "action": "generate_and_upload_private", "content_mode": "kids"}, "idempotency_key": key, "created_at": now, "updated_at": now})
+    try:
+        await store.db.insert("hermes_video_assets", {"id": video_id, "job_id": job["id"], "topic": "Amizade e respeito", "idempotency_key": key, "aspect_ratio": "16:9", "target_duration_seconds": 60, "status": "queued", "privacy_status": "private", "approval_status": "pending", "script": {}, "audit_report": {}, "created_at": now, "updated_at": now})
+        await queue.enqueue_video(str(job["id"]))
+        logger.info("initial kids video queued automatically video=%s job=%s", video_id, job["id"])
+        return True
+    except Exception:
+        logger.exception("initial kids video enqueue/persistence failed video=%s", video_id)
+        await store.update_job(str(job["id"]), "failed", error_message="Falha ao registrar a primeira produção audiovisual.")
+        raise
+
 async def recover_pending(store: PersistentStore, queue: JobQueue) -> None:
     from datetime import datetime, timedelta, timezone
 
@@ -1488,6 +1509,7 @@ async def run(queue_instance: JobQueue | None = None) -> None:
     last_memory_cleanup = loop.time()
     last_recovery = loop.time()
     last_video_upload_scan = loop.time() - 60
+    last_video_bootstrap = 0.0
     last_recovery_probe_tick = loop.time() - 86400
     last_database_probe = 0.0
     database_ready = False
@@ -1564,6 +1586,12 @@ async def run(queue_instance: JobQueue | None = None) -> None:
                 except Exception:
                     logger.exception("job recovery scan failed; worker will continue")
                 last_recovery = loop.time()
+            if now - last_video_bootstrap >= 60:
+                try:
+                    await asyncio.wait_for(ensure_initial_kids_video(store, queue), timeout=30)
+                except Exception:
+                    logger.exception("initial kids video bootstrap failed; will retry")
+                last_video_bootstrap = loop.time()
             if now - last_video_upload_scan >= 60:
                 try:
                     queued_uploads = await asyncio.wait_for(
