@@ -32,6 +32,8 @@ def configure_video_api(db: SupabaseREST, queue: JobQueue) -> None:
 def _public_video(row: dict[str, Any]) -> dict[str, Any]:
     safe = dict(row)
     safe["has_captions"] = bool(safe.get("captions_srt"))
+    has_video = bool(safe.get("video_path"))
+    safe["preview_url"] = "/api/v1/videos/" + str(safe["id"]) + "/file" if has_video else None
     for key in (
         "video_path", "thumbnail_path", "youtube_upload_session_url",
         "script", "audit_report", "captions_srt",
@@ -39,7 +41,6 @@ def _public_video(row: dict[str, Any]) -> dict[str, Any]:
         safe.pop(key, None)
     youtube_id = safe.get("youtube_video_id")
     safe["youtube_url"] = f"https://www.youtube.com/watch?v={youtube_id}" if youtube_id else None
-    safe["preview_url"] = "/api/v1/videos/" + str(safe["id"]) + "/file" if safe.get("video_path") else None
     return safe
 
 
@@ -153,7 +154,7 @@ async def create_video(request: CreateVideoRequest) -> dict[str, Any]:
                 "topic": topic,
                 "aspect_ratio": request.aspect_ratio,
                 "target_duration_seconds": request.target_duration_seconds,
-                "action": "render_only",
+                "action": "generate_and_upload_private",
                 "content_mode": "kids",
             },
             now=now,
@@ -230,6 +231,34 @@ async def download_video_file(video_id: str) -> Response:
         logger.exception("private MP4 link unavailable video=%s", video_id)
         raise HTTPException(status_code=503, detail="O MP4 está salvo, mas o link temporário não pôde ser criado.") from exc
     return RedirectResponse(url=signed_url, status_code=307)
+
+
+@router.post("/auto-upload-ready", status_code=202)
+async def auto_upload_ready_videos() -> dict[str, Any]:
+    db, _ = _runtime()
+    connections = await db.select(
+        "hermes_youtube_connections",
+        params={"select": "google_email", "status": "eq.connected", "limit": "1"},
+    )
+    if not connections:
+        return {"status": "waiting_for_youtube_connection", "enqueued": 0}
+    ready = await db.select(
+        "hermes_video_assets",
+        params={
+            "select": "id,status,youtube_video_id,script",
+            "status": "eq.ready_for_review",
+            "order": "created_at.asc",
+            "limit": "20",
+        },
+    )
+    enqueued = 0
+    for row in ready:
+        if row.get("youtube_video_id") or not row.get("script"):
+            continue
+        result = await upload_video_private(str(row["id"]))
+        if result.get("status") == "queued":
+            enqueued += 1
+    return {"status": "queued" if enqueued else "idle", "enqueued": enqueued}
 
 
 @router.post("/{video_id}/upload", status_code=202)

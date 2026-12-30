@@ -3,7 +3,7 @@ import "./video-factory.css";
 const stages = [
   ["01", "Tema e roteiro", "O Hermes usa o tema informado e gera um roteiro original em português brasileiro, dividido em cenas com título, descrição e tags."],
   ["02", "Auditoria editorial", "Verifica quantidade de cenas, extensão, promessas enganosas e estrutura. Conteúdo evergreen não recebe estatísticas ou fontes inventadas."],
-  ["03", "Narração brasileira", "Piper TTS usa a voz pt_BR-faber-medium. O modelo é aberto e baixado uma vez para o ambiente do worker."],
+  ["03", "Narração brasileira", "gTTS gera narração em português sem carregar modelos pesados no worker. Depende de conexão externa e pode sofrer limites temporários."],
   ["04", "Edição e legendas", "FFmpeg monta vídeo MP4 em 16:9 ou 9:16, com artes tipográficas originais, narração, legendas visuais e arquivo SRT."],
   ["05", "Thumbnail e controle", "Gera thumbnail original, valida duração e tamanho do MP4 e registra o resultado da auditoria."],
   ["06", "YouTube privado", "Com OAuth ativo, envia o vídeo com privacyStatus=private, aplica thumbnail e acompanha o processamento."],
@@ -47,8 +47,8 @@ export default function VideoGuide() {
             <span>MODELOS E FERRAMENTAS</span>
             <h2>Operação sem serviços pagos</h2>
           </div>
-          <p>Gemini 3.1 Flash-Lite cria o roteiro original em português e só é chamado com AI_FREE_TIER_ONLY habilitado e fallback pago desligado. A disponibilidade depende da quota gratuita do projeto Google.</p>
-          <p>Importante: esta fábrica não usa um modelo generativo de vídeo como Sora ou Seedance. Piper TTS gera a voz brasileira localmente; FFmpeg monta cenas gráficas originais, legendas e áudio em MP4. Assim, não há créditos pagos de vídeo, mas o estilo é editorial/tipográfico, não cenas cinematográficas geradas por IA.</p>
+          <p>No modo infantil atual, o roteiro é montado por um template local determinístico, sem consumir cota de IA. Gemini só entra em outros fluxos quando a configuração gratuita está habilitada.</p>
+          <p>Importante: esta fábrica não usa um modelo generativo de vídeo como Sora ou Seedance. gTTS gera a narração em português; FFmpeg monta cenas gráficas originais em 480p, com uma thread, legendas e áudio em MP4. O MP4 e a thumbnail ficam em uma tabela privada do PostgreSQL para contornar a indisponibilidade temporária do Supabase Storage. Assim, não há créditos pagos de vídeo, mas o estilo é editorial/tipográfico, não cenas cinematográficas geradas por IA.</p>
           <p>O envio usa a quota diária da YouTube Data API. O Hermes não altera automaticamente vídeos privados para públicos.</p>
         </article>
         <article className="video-form">

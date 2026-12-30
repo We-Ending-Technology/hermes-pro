@@ -1013,7 +1013,7 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
             raise RuntimeError("O roteiro salvo não está disponível para renderização.")
         video_path = str(asset.get("video_path") or "")
         thumbnail_path = str(asset.get("thumbnail_path") or "")
-        if action == "upload_private" and video_path and not Path(video_path).is_file():
+        if action in {"upload_private", "generate_and_upload_private"} and video_path and not Path(video_path).is_file():
             local_dir = Path(os.getenv("HERMES_VIDEO_DIR", "/tmp/hermes-videos")) / video_id
             local_dir.mkdir(parents=True, exist_ok=True)
             local_video = local_dir / "final.mp4"
@@ -1089,7 +1089,7 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                 where={"id": f"eq.{video_id}"},
             )
 
-        if action == "upload_private":
+        if action in {"upload_private", "generate_and_upload_private"}:
             await store.db.update(
                 "hermes_video_assets",
                 {"status": "uploading_private", "updated_at": datetime.now(timezone.utc).isoformat()},
@@ -1216,39 +1216,48 @@ async def recover_pending(store: PersistentStore, queue: JobQueue) -> None:
     now = datetime.now(timezone.utc)
     stale_before = now - timedelta(seconds=75)
     recovered = 0
-    for job in await store.list_recoverable_jobs(stale_before):
+    # The nested PostgREST-style OR filter missed stale pending rows on the
+    # asyncpg backend. Filter the small durable job set in Python instead.
+    for job in await store.list_jobs():
         status = job.get("status")
-        if status == "running":
-            await store.update_job(str(job["id"]), "retrying", error_message="recovered after stale worker lease (>75s)")
-            await queue.remove_processing(str(job["id"]), agent=job.get("job_type") == "agent_run")
-            status = "retrying"
-        if status not in {"pending", "retrying"}:
+        if status not in {"pending", "retrying", "running"}:
             continue
+        updated = job.get("updated_at")
+        try:
+            last_update = datetime.fromisoformat(str(updated).replace("Z", "+00:00")) if updated else datetime.min.replace(tzinfo=timezone.utc)
+            if last_update.tzinfo is None:
+                last_update = last_update.replace(tzinfo=timezone.utc)
+        except (TypeError, ValueError):
+            last_update = datetime.min.replace(tzinfo=timezone.utc)
+        if last_update >= stale_before:
+            continue
+
+        job_id = str(job["id"])
+        is_agent = job.get("job_type") == "agent_run"
+        await queue.remove_processing(job_id, agent=is_agent)
+        if status == "running":
+            await store.update_job(job_id, "retrying", error_message="recovered after stale worker lease (>75s)")
         # Refresh the durable lease before enqueueing so each recovery scan
         # cannot enqueue the same pending job again every few seconds.
-        await store.update_job(
-            str(job["id"]),
-            "pending",
-            error_message=job.get("error_message"),
-        )
+        await store.update_job(job_id, "pending", error_message=job.get("error_message"))
         if job["job_type"] == "video_generation":
-            await queue.enqueue_video(str(job["id"]))
+            await queue.enqueue_video(job_id)
             recovered += 1
         elif job["job_type"] == "product_generation":
             payload = job.get("payload") or {}
             if payload.get("priority") is True:
-                await queue.enqueue_priority(str(job["id"]))
+                await queue.enqueue_priority(job_id)
             else:
-                await queue.enqueue(str(job["id"]))
+                await queue.enqueue(job_id)
             recovered += 1
-        elif job["job_type"] == "agent_run":
-            await queue.enqueue_agent(str(job["id"]))
+        elif is_agent:
+            await queue.enqueue_agent(job_id)
             recovered += 1
 
     try:
         depths = await queue.depths()
     except Exception:
-        depths = {"product": "unknown", "agent": "unknown"}
+        depths = {"product": "unknown", "video": "unknown", "agent": "unknown"}
     logger.info("job recovery scan complete recovered=%s queue_depths=%s", recovered, depths)
 
 

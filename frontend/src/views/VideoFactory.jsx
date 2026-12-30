@@ -133,7 +133,7 @@ export default function VideoFactory() {
         <div>
           <span className="video-eyebrow">WET / MEDIA ENGINE</span>
           <h1>Fábrica de vídeos infantis</h1>
-          <p>Histórias educativas originais, personagem ilustrado, narração em português, edição e MP4 salvo permanentemente. Nada é publicado sem sua ordem.</p>
+          <p>Histórias educativas originais, artes tipográficas, narração em português, edição e MP4 salvo no PostgreSQL. Os envios ao YouTube são privados; a publicação pública exige sua aprovação.</p>
         </div>
         <div className={"video-connection " + (connected ? "is-connected" : "is-disconnected")}>
           <span className="video-dot" />
