@@ -132,8 +132,8 @@ export default function VideoFactory() {
       <header className="video-hero">
         <div>
           <span className="video-eyebrow">WET / MEDIA ENGINE</span>
-          <h1>Fábrica audiovisual</h1>
-          <p>Roteiro original, voz brasileira, edição, legendas, thumbnail, auditoria e envio privado ao YouTube.</p>
+          <h1>Fábrica de vídeos infantis</h1>
+          <p>Histórias educativas originais, personagem ilustrado, narração em português, edição e MP4 salvo permanentemente. Nada é publicado sem sua ordem.</p>
         </div>
         <div className={"video-connection " + (connected ? "is-connected" : "is-disconnected")}>
           <span className="video-dot" />
@@ -157,8 +157,8 @@ export default function VideoFactory() {
         <form className="video-form" onSubmit={create}>
           <div className="video-section-heading">
             <span>01 / PRODUÇÃO</span>
-            <h2>Criar vídeo</h2>
-            <p>Use um tema claro. O Hermes cria o roteiro em português e produz os elementos audiovisuais originais.</p>
+            <h2>Criar história infantil</h2>
+            <p>Escolha um tema educativo. O Hermes cria uma história original com Tico, o tatu, sem depender de API de IA paga.</p>
           </div>
           <label className="video-field">
             <span>Tema do vídeo</span>
@@ -167,7 +167,7 @@ export default function VideoFactory() {
               onChange={(event) => setTopic(event.target.value)}
               maxLength={160}
               rows={4}
-              placeholder="Ex.: 7 formas práticas de organizar o estoque de uma pequena empresa"
+              placeholder="Ex.: amizade, cores, animais, natureza, números, higiene e respeito"
               required
             />
           </label>
@@ -192,7 +192,7 @@ export default function VideoFactory() {
           <button className="video-primary" type="submit" disabled={busy || topic.trim().length < 5}>
             {busy ? "Registrando produção…" : "Iniciar produção"}
           </button>
-          <p className="video-footnote">IA: Gemini Flash-Lite no modo gratuito, sem fallback pago. Narração local Piper pt-BR e renderização FFmpeg.</p>
+          <p className="video-footnote">Roteiro infantil local sem custo de IA · voz Piper pt-BR · edição FFmpeg · armazenamento privado permanente.</p>
         </form>
 
         <section className="video-list">
@@ -200,7 +200,7 @@ export default function VideoFactory() {
             <div>
               <span>02 / ESTEIRA</span>
               <h2>Vídeos e publicações</h2>
-              <p>Estados reais registrados no banco e no YouTube.</p>
+              <p>MP4s permanentes, prévias reproduzíveis e estado real de cada publicação.</p>
             </div>
             <button type="button" className="video-refresh" onClick={load}>Atualizar</button>
           </div>
