@@ -83,9 +83,15 @@ export default async function handler(req, res) {
       redirect: "manual",
       cache: "no-store",
     });
-    const payload = await upstream.text();
+    const payload = Buffer.from(await upstream.arrayBuffer());
     res.status(upstream.status);
     res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/json");
+    res.setHeader("Content-Length", upstream.headers.get("content-length") || String(payload.length));
+    res.setHeader("Cache-Control", upstream.headers.get("cache-control") || "no-store");
+    for (const header of ["content-disposition", "accept-ranges", "content-range", "etag"]) {
+      const value = upstream.headers.get(header);
+      if (value) res.setHeader(header, value);
+    }
     return res.send(payload);
   } catch {
     return res.status(502).json({ detail: "Private API upstream is unavailable." });

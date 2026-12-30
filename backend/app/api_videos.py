@@ -5,6 +5,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
@@ -33,7 +34,7 @@ def _public_video(row: dict[str, Any]) -> dict[str, Any]:
     safe = dict(row)
     safe["has_captions"] = bool(safe.get("captions_srt"))
     has_video = bool(safe.get("video_path"))
-    safe["preview_url"] = "/api/v1/videos/" + str(safe["id"]) + "/file" if has_video else None
+    safe["preview_url"] = "/api/hermes?path=" + quote("api/v1/videos/" + str(safe["id"]) + "/file", safe="") if has_video else None
     for key in (
         "video_path", "thumbnail_path", "youtube_upload_session_url",
         "script", "audit_report", "captions_srt",
