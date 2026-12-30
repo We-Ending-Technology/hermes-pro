@@ -34,7 +34,7 @@ def configure_video_api(db: SupabaseREST, queue: JobQueue) -> None:
 def _public_video(row: dict[str, Any]) -> dict[str, Any]:
     safe = dict(row)
     safe["has_captions"] = bool(safe.get("captions_srt"))
-    has_video = bool(safe.get("video_path"))
+    has_video = int(safe.get("video_bytes") or 0) > 0
     safe["preview_url"] = "/api/hermes?path=" + quote("api/v1/videos/" + str(safe["id"]) + "/file", safe="") if has_video else None
     for key in (
         "video_path", "thumbnail_path", "youtube_upload_session_url",
@@ -118,7 +118,11 @@ async def list_videos() -> dict[str, Any]:
     db, _ = _runtime()
     rows = await db.select(
         "hermes_video_assets",
-        params={"select": "*", "order": "created_at.desc", "limit": "30"},
+        params={
+            "select": "id,job_id,topic,aspect_ratio,target_duration_seconds,title,description,tags,thumbnail_uploaded,duration_seconds,video_bytes,status,youtube_video_id,youtube_processing_status,privacy_status,approval_status,approved_at,error_message,created_at,updated_at,captions_srt",
+            "order": "created_at.desc",
+            "limit": "30",
+        },
     )
     refreshed = 0
     for index, row in enumerate(rows):
