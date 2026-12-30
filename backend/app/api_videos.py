@@ -8,12 +8,13 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from .core.config import get_settings
 from .db.supabase import SupabaseREST
 from .queue import JobQueue
+from .services.storage import SupabaseStorage
 from .services.youtube_upload import get_video_processing_status, set_video_privacy
 
 logger = logging.getLogger("hermes.videos")
@@ -38,7 +39,7 @@ def _public_video(row: dict[str, Any]) -> dict[str, Any]:
         safe.pop(key, None)
     youtube_id = safe.get("youtube_video_id")
     safe["youtube_url"] = f"https://www.youtube.com/watch?v={youtube_id}" if youtube_id else None
-    safe["preview_url"] = "/api/v1/videos/" + str(safe["id"]) + "/file" if safe.get("video_bytes") else None
+    safe["preview_url"] = "/api/v1/videos/" + str(safe["id"]) + "/file" if safe.get("video_path") else None
     return safe
 
 
@@ -152,7 +153,8 @@ async def create_video(request: CreateVideoRequest) -> dict[str, Any]:
                 "topic": topic,
                 "aspect_ratio": request.aspect_ratio,
                 "target_duration_seconds": request.target_duration_seconds,
-                "action": "generate_and_upload_private",
+                "action": "render_only",
+                "content_mode": "kids",
             },
             now=now,
         ),
@@ -197,16 +199,18 @@ async def get_video(video_id: str) -> dict[str, Any]:
 
 
 @router.get("/{video_id}/file")
-async def download_video_file(video_id: str) -> FileResponse:
+async def download_video_file(video_id: str) -> RedirectResponse:
     row = await _get_video(video_id)
-    raw_path = str(row.get("video_path") or "")
-    if not raw_path:
-        raise HTTPException(status_code=404, detail="O arquivo MP4 ainda não está disponível neste processo.")
-    root = Path(os.getenv("HERMES_VIDEO_DIR", "/tmp/hermes-videos")).resolve()
-    path = Path(raw_path).resolve()
-    if not path.is_relative_to(root) or not path.is_file():
-        raise HTTPException(status_code=404, detail="O arquivo MP4 não está mais no armazenamento temporário.")
-    return FileResponse(path, media_type="video/mp4", filename=f"hermes-{video_id}.mp4")
+    object_path = str(row.get("video_path") or "")
+    if not object_path:
+        raise HTTPException(status_code=404, detail="O arquivo MP4 ainda não foi armazenado.")
+    storage = SupabaseStorage(get_settings(), bucket="hermes-videos")
+    try:
+        signed_url = await storage.create_signed_url(object_path, expires_in=3600)
+    except Exception as exc:
+        logger.exception("private MP4 link unavailable video=%s", video_id)
+        raise HTTPException(status_code=503, detail="O MP4 está salvo, mas o link temporário não pôde ser criado.") from exc
+    return RedirectResponse(url=signed_url, status_code=307)
 
 
 @router.post("/{video_id}/upload", status_code=202)
