@@ -7,6 +7,7 @@ import json
 import logging
 import re
 from pathlib import Path
+from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -39,6 +40,9 @@ logger = logging.getLogger("hermes.worker")
 ARTIFACT_RENDER_SEMAPHORE = asyncio.Semaphore(1)
 MAX_ATTEMPTS = 3
 RECOVERY_INTERVAL_SECONDS = 10  # 75-second lease plus 10-second scan keeps recovery within 90 seconds
+WORKER_LOCK_KEY = "hermes:worker:leader:v1"
+WORKER_LOCK_TTL_SECONDS = 90
+WORKER_LOCK_RENEW_SECONDS = 20
 ARTIFACT_BUCKETS = {"cover": "covers", "docx": "exports", "pdf": "ebooks"}
 
 
@@ -928,7 +932,9 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
         await store.update_job(job_id, "failed", error_message="Registro audiovisual não encontrado.")
         return
     asset = rows[0]
-    attempts = int(job.get("attempts") or 0) + 1
+    # Deploy restarts do not count as failed processing attempts. The
+    # counter advances only when the pipeline raises a real error.
+    attempts = int(job.get("attempts") or 0)
     await store.update_job(job_id, "running", attempts=attempts)
     action = str(payload.get("action") or "render_only")
     now = datetime.now(timezone.utc).isoformat()
@@ -1184,6 +1190,7 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
         await store.update_job(job_id, "completed")
         logger.info("video pipeline finished job=%s video=%s action=%s", job_id, video_id, action)
     except Exception as exc:
+        attempts += 1
         message = str(exc)[:1000]
         quota_error = any(token in message.lower() for token in ("429", "403", "quota", "resource_exhausted", "rate limit"))
         if quota_error:
@@ -1323,12 +1330,58 @@ async def _run_job_with_lease(store: PersistentStore, queue: JobQueue, job_id: s
             logger.exception("failed to acknowledge/dead-letter job=%s", job_id)
 
 
+async def _maintain_worker_lease(redis, lock_token: str, parent_task: asyncio.Task) -> None:
+    """Keep one worker leader across overlapping Render deploy instances."""
+    renew_script = (
+        "if redis.call('get', KEYS[1]) == ARGV[1] "
+        "then return redis.call('expire', KEYS[1], ARGV[2]) "
+        "else return 0 end"
+    )
+    while True:
+        await asyncio.sleep(WORKER_LOCK_RENEW_SECONDS)
+        try:
+            renewed = await redis.eval(
+                renew_script,
+                1,
+                WORKER_LOCK_KEY,
+                lock_token,
+                str(WORKER_LOCK_TTL_SECONDS),
+            )
+            if int(renewed or 0) != 1:
+                logger.error("worker leader lease lost; stopping this instance")
+                parent_task.cancel()
+                return
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("worker leader lease renewal failed; stopping this instance")
+            parent_task.cancel()
+            return
+
+
 async def run(queue_instance: JobQueue | None = None) -> None:
     settings = get_settings()
     store = PersistentStore(SupabaseREST(settings))
     owns_queue = queue_instance is None
     queue = queue_instance or JobQueue(settings.redis_url)
     await queue.ensure_available()
+    lock_token = f"{os.getenv('RENDER_INSTANCE_ID') or os.getenv('HOSTNAME') or 'hermes-worker'}:{uuid4()}"
+    try:
+        while not await queue.redis.set(
+            WORKER_LOCK_KEY,
+            lock_token,
+            nx=True,
+            ex=WORKER_LOCK_TTL_SECONDS,
+        ):
+            logger.info("worker standby: another Render instance owns the worker lease")
+            await asyncio.sleep(10)
+    except asyncio.CancelledError:
+        if owns_queue:
+            await queue.close()
+        await store.db.close()
+        raise
+    parent_task = asyncio.current_task()
+    lease_task = asyncio.create_task(_maintain_worker_lease(queue.redis, lock_token, parent_task))
     supabase_host = (settings.supabase_url or "").split("//")[-1].split("/")[0] or "unset"
     logger.info("Hermes Pro worker started; autonomous=%s; queue_backend=%s; db_backend=%s; supabase_host=%s", settings.autonomy_enabled, queue.backend, store.db.backend, supabase_host)
     loop = asyncio.get_running_loop()
@@ -1453,6 +1506,17 @@ async def run(queue_instance: JobQueue | None = None) -> None:
                 finally:
                     _release_worker_memory("product")
     finally:
+        lease_task.cancel()
+        await asyncio.gather(lease_task, return_exceptions=True)
+        try:
+            await queue.redis.eval(
+                "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+                1,
+                WORKER_LOCK_KEY,
+                lock_token,
+            )
+        except Exception:
+            logger.exception("could not release worker leader lease")
         if owns_queue:
             await queue.close()
         await store.db.close()

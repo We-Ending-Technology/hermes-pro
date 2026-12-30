@@ -292,7 +292,7 @@ async def render_video(script: dict[str, Any], video_id: str, *, aspect_ratio: s
     if not audit["passed"]:
         raise ValueError("Roteiro reprovado: " + " ".join(audit["errors"]))
 
-    width, height = (854, 480) if aspect_ratio == "16:9" else (480, 854)
+    width, height = (640, 360) if aspect_ratio == "16:9" else (360, 640)
     output_root = Path(os.getenv("HERMES_VIDEO_DIR", "/tmp/hermes-videos")).resolve()
     work_dir = output_root / video_id
     work_dir.mkdir(parents=True, exist_ok=True)

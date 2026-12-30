@@ -89,7 +89,7 @@ class PersistentStore:
         await self.db.update(
             "hermes_jobs",
             {"updated_at": now, "heartbeat_at": now},
-            where={"id": f"eq.{job_id}", "status": "eq.running"},
+            where={"id": f"eq.{job_id}"},
         )
 
     async def update_job(self, job_id: str, status: str, *, attempts: int | None = None, error_message: str | None = None) -> dict[str, Any]:
