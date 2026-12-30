@@ -182,9 +182,15 @@ def _make_slide(path: Path, *, title: str, heading: str, caption: str, width: in
             draw.line((0, y, width, y), fill=color)
         draw.ellipse((int(width * .70), -int(height * .18), int(width * 1.08), int(height * .25)), fill=(193, 232, 255))
         draw.ellipse((-int(width * .18), int(height * .68), int(width * .28), int(height * 1.12)), fill=(255, 211, 224))
+        margin = int(width * .075)
+        draw.rounded_rectangle((margin, int(height*.07), width-margin, int(height*.91)), radius=max(22,width//35), fill=(255,255,255), outline=(247,185,111), width=max(2,width//400))
+        draw.text((margin+int(width*.035), int(height*.12)), "HISTÓRIA PARA APRENDER", font=_font(max(17,width//65),True), fill=(115,75,130))
+        _draw_wrapped(draw, heading or title, _font(max(34,width//22),True), margin+int(width*.035), int(height*.28), int(width*.68), (65,76,112), line_gap=12, max_lines=3)
+        _draw_wrapped(draw, caption, _font(max(20,width//48),False), margin+int(width*.035), int(height*.63), int(width*.82), (72,83,105), line_gap=8, max_lines=3)
+        draw.text((margin+int(width*.035), int(height*.84)), f"AVENTURA {index:02d}  •  TICO, O TATU", font=_font(max(14,width//90),True), fill=(180,112,74))
         # Original, simple cartoon mascot: a friendly armadillo.
-        cx, cy = int(width * .79), int(height * .43)
-        radius = max(54, int(min(width, height) * .105))
+        cx, cy = int(width * .82), int(height * .77)
+        radius = max(48, int(min(width, height) * .085))
         draw.ellipse((cx-radius, cy-radius, cx+radius, cy+radius), fill=(173, 125, 86), outline=(105, 72, 52), width=max(3, radius//18))
         draw.ellipse((cx-radius*.78, cy-radius*1.25, cx-radius*.25, cy-radius*.35), fill=(173,125,86), outline=(105,72,52), width=max(2,radius//24))
         draw.ellipse((cx+radius*.25, cy-radius*1.25, cx+radius*.78, cy-radius*.35), fill=(173,125,86), outline=(105,72,52), width=max(2,radius//24))
@@ -194,12 +200,7 @@ def _make_slide(path: Path, *, title: str, heading: str, caption: str, width: in
         draw.arc((cx-radius*.28, cy+radius*.02, cx+radius*.28, cy+radius*.42), start=5, end=175, fill=(70,45,38), width=max(3,radius//18))
         draw.ellipse((cx-radius*.62, cy+radius*.10, cx-radius*.38, cy+radius*.30), fill=(255,150,160))
         draw.ellipse((cx+radius*.38, cy+radius*.10, cx+radius*.62, cy+radius*.30), fill=(255,150,160))
-        margin = int(width * .075)
-        draw.rounded_rectangle((margin, int(height*.07), width-margin, int(height*.91)), radius=max(22,width//35), fill=(255,255,255), outline=(247,185,111), width=max(2,width//400))
-        draw.text((margin+int(width*.035), int(height*.12)), "HISTÓRIA PARA APRENDER", font=_font(max(17,width//65),True), fill=(115,75,130))
-        _draw_wrapped(draw, heading or title, _font(max(34,width//22),True), margin+int(width*.035), int(height*.28), int(width*.68), (65,76,112), line_gap=12, max_lines=3)
-        _draw_wrapped(draw, caption, _font(max(20,width//48),False), margin+int(width*.035), int(height*.63), int(width*.82), (72,83,105), line_gap=8, max_lines=3)
-        draw.text((margin+int(width*.035), int(height*.84)), f"AVENTURA {index:02d}  •  TICO, O TATU", font=_font(max(14,width//90),True), fill=(180,112,74))
+
         image.save(path, format="PNG", optimize=True)
         return
 
