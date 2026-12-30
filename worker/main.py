@@ -1213,7 +1213,10 @@ async def recover_pending(store: PersistentStore, queue: JobQueue) -> None:
             "pending",
             error_message=job.get("error_message"),
         )
-        if job["job_type"] in {"product_generation", "video_generation"}:
+        if job["job_type"] == "video_generation":
+            await queue.enqueue_video(str(job["id"]))
+            recovered += 1
+        elif job["job_type"] == "product_generation":
             payload = job.get("payload") or {}
             if payload.get("priority") is True:
                 await queue.enqueue_priority(str(job["id"]))
@@ -1376,15 +1379,21 @@ async def run(queue_instance: JobQueue | None = None) -> None:
                 finally:
                     _release_worker_memory("agent")
                 continue
+            video_job_id = await queue.dequeue_video(timeout=1)
+            if video_job_id:
+                logger.info("dequeued video job=%s", video_job_id)
+                try:
+                    await _run_job_with_lease(store, queue, video_job_id, agent=False, video=True)
+                finally:
+                    _release_worker_memory("video")
+                continue
             job_id = await queue.dequeue(timeout=5)
             if job_id:
-                durable_job = await store.get_job(job_id)
-                is_video_job = bool(durable_job and durable_job.get("job_type") == "video_generation")
-                logger.info("dequeued %s job=%s", "video" if is_video_job else "product", job_id)
+                logger.info("dequeued product job=%s", job_id)
                 try:
-                    await _run_job_with_lease(store, queue, job_id, agent=False, video=is_video_job)
+                    await _run_job_with_lease(store, queue, job_id, agent=False, video=False)
                 finally:
-                    _release_worker_memory("video" if is_video_job else "product")
+                    _release_worker_memory("product")
     finally:
         if owns_queue:
             await queue.close()
