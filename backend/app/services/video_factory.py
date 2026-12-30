@@ -292,7 +292,7 @@ async def render_video(script: dict[str, Any], video_id: str, *, aspect_ratio: s
     if not audit["passed"]:
         raise ValueError("Roteiro reprovado: " + " ".join(audit["errors"]))
 
-    width, height = (1280, 720) if aspect_ratio == "16:9" else (720, 1280)
+    width, height = (854, 480) if aspect_ratio == "16:9" else (480, 854)
     output_root = Path(os.getenv("HERMES_VIDEO_DIR", "/tmp/hermes-videos")).resolve()
     work_dir = output_root / video_id
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -359,10 +359,11 @@ async def render_video(script: dict[str, Any], video_id: str, *, aspect_ratio: s
 
     video_path = work_dir / "final.mp4"
     command = [
-        ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_path),
+        ffmpeg, "-y", "-filter_threads", "1", "-threads", "1",
+        "-f", "concat", "-safe", "0", "-i", str(concat_path),
         "-i", str(audio_path),
         "-vf", f"fps=24,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27",
+        "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage", "-threads", "1", "-crf", "28",
         "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart",
         str(video_path),
     ]
