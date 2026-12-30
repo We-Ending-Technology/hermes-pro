@@ -36,6 +36,7 @@ from backend.app.services.telegram import TelegramNotifier
 from worker.agent_jobs import process_agent
 from worker.autonomy_scheduler import autonomy_tick, recovery_probe_tick, supervision_tick
 from worker.json_utils import build_review_excerpt, is_ebook_payload, parse_json_object
+from backend.app.services.video_providers import generate_video_with_provider, VideoProviderUnavailable
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("hermes.worker")
@@ -1056,11 +1057,37 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                 {"status": "rendering", "updated_at": datetime.now(timezone.utc).isoformat()},
                 where={"id": f"eq.{video_id}"},
             )
-            rendered = await render_video(
-                script,
-                video_id,
-                aspect_ratio=str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
-            )
+            if str(script.get("audience") or "") == "children":
+                try:
+                    rendered = await generate_video_with_provider(
+                        script,
+                        video_id,
+                        aspect_ratio=str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
+                    )
+                except VideoProviderUnavailable as exc:
+                    await store.db.update(
+                        "hermes_video_assets",
+                        {
+                            "status": "paused",
+                            "error_message": str(exc)[:1000],
+                            "audit_report": {
+                                **(audit_report if isinstance(audit_report, dict) else {}),
+                                "render": {"passed": False, "provider_required": True},
+                                "publication_gate": {"approved": False, "reason": "video_provider_unavailable"},
+                            },
+                            "updated_at": datetime.now(timezone.utc).isoformat(),
+                        },
+                        where={"id": f"eq.{video_id}"},
+                    )
+                    await store.update_job(job_id, "paused", attempts=attempts, error_message=str(exc)[:1000])
+                    logger.warning("kids video paused: no zero-cost animation provider configured video=%s", video_id)
+                    return
+            else:
+                rendered = await render_video(
+                    script,
+                    video_id,
+                    aspect_ratio=str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
+                )
             video_path = rendered.video_path
             thumbnail_path = rendered.thumbnail_path
             audit_report = {
@@ -1083,6 +1110,12 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                 len(video_data),
                 len(thumbnail_data),
             )
+            audit_report["publication_gate"] = {
+                "approved": False,
+                "human_approved": False,
+                "reason": "awaiting_human_quality_review",
+                "automatic_publication_blocked": True,
+            }
             asset = await store.db.update(
                 "hermes_video_assets",
                 {
@@ -1100,7 +1133,8 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                 where={"id": f"eq.{video_id}"},
             )
 
-        if action in {"upload_private", "generate_and_upload_private"}:
+        publication_gate = (audit_report.get("publication_gate") or {}) if isinstance(audit_report, dict) else {}
+        if action in {"upload_private", "generate_and_upload_private"} and publication_gate.get("human_approved") is True and publication_gate.get("approved") is True:
             await store.db.update(
                 "hermes_video_assets",
                 {"status": "uploading_private", "updated_at": datetime.now(timezone.utc).isoformat()},
@@ -1341,7 +1375,7 @@ async def enqueue_ready_video_uploads(store: PersistentStore, queue: JobQueue) -
     ready = await store.db.select(
         "hermes_video_assets",
         params={
-            "select": "id,status,youtube_video_id,script",
+            "select": "id,status,youtube_video_id,script,audit_report",
             "status": "eq.ready_for_review",
             "order": "created_at.asc",
             "limit": "20",
@@ -1350,7 +1384,10 @@ async def enqueue_ready_video_uploads(store: PersistentStore, queue: JobQueue) -
     enqueued = 0
     for asset in ready:
         video_id = str(asset.get("id") or "")
+        gate = (asset.get("audit_report") or {}).get("publication_gate") or {}
         if not video_id or asset.get("youtube_video_id") or not asset.get("script"):
+            continue
+        if gate.get("human_approved") is not True or gate.get("approved") is not True:
             continue
 
         now = datetime.now(timezone.utc).isoformat()
