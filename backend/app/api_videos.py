@@ -186,7 +186,7 @@ async def create_video(request: CreateVideoRequest) -> dict[str, Any]:
         )
         raise
     try:
-        await queue.enqueue(str(job["id"]))
+        await queue.enqueue_video(str(job["id"]))
     except Exception:
         # The durable job row remains pending and the worker's recovery scan will enqueue it.
         logger.exception("video job persisted but immediate queue notification failed job=%s", job["id"])
@@ -261,7 +261,7 @@ async def upload_video_private(video_id: str) -> dict[str, Any]:
         where={"id": f"eq.{video_id}"},
     )
     try:
-        await queue.enqueue(str(job["id"]))
+        await queue.enqueue_video(str(job["id"]))
     except Exception:
         logger.exception("private upload job persisted; recovery will enqueue it job=%s", job["id"])
     return {"status": "queued", "job_id": job["id"]}
