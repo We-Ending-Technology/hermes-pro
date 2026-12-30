@@ -1287,6 +1287,91 @@ async def recover_pending(store: PersistentStore, queue: JobQueue) -> None:
     logger.info("job recovery scan complete recovered=%s queue_depths=%s", recovered, depths)
 
 
+async def enqueue_ready_video_uploads(store: PersistentStore, queue: JobQueue) -> int:
+    """Enqueue private uploads without relying on the browser being open."""
+    connections = await store.db.select(
+        "hermes_youtube_connections",
+        params={"select": "google_email", "status": "eq.connected", "limit": "1"},
+    )
+    if not connections:
+        return 0
+
+    ready = await store.db.select(
+        "hermes_video_assets",
+        params={
+            "select": "id,status,youtube_video_id,script",
+            "status": "eq.ready_for_review",
+            "order": "created_at.asc",
+            "limit": "20",
+        },
+    )
+    enqueued = 0
+    for asset in ready:
+        video_id = str(asset.get("id") or "")
+        if not video_id or asset.get("youtube_video_id") or not asset.get("script"):
+            continue
+
+        now = datetime.now(timezone.utc).isoformat()
+        job_key = f"video-upload:{video_id}"
+        payload = {
+            "video_id": video_id,
+            "action": "upload_private",
+            "aspect_ratio": "16:9",
+        }
+        existing = await store.db.select(
+            "hermes_jobs",
+            params={"select": "*", "idempotency_key": f"eq.{job_key}", "limit": "1"},
+        )
+        if existing and existing[0].get("status") in {"running", "retrying"}:
+            continue
+        if existing and existing[0].get("status") == "pending":
+            job = await store.db.update(
+                "hermes_jobs",
+                {"payload": payload, "updated_at": now},
+                where={"id": f"eq.{existing[0]['id']}"},
+            )
+        elif existing:
+            job = await store.db.update(
+                "hermes_jobs",
+                {
+                    "status": "pending",
+                    "attempts": 0,
+                    "error_message": None,
+                    "payload": payload,
+                    "updated_at": now,
+                },
+                where={"id": f"eq.{existing[0]['id']}"},
+            )
+        else:
+            job = await store.db.insert(
+                "hermes_jobs",
+                {
+                    "job_type": "video_generation",
+                    "status": "pending",
+                    "attempts": 0,
+                    "max_attempts": 3,
+                    "payload": payload,
+                    "idempotency_key": job_key,
+                    "created_at": now,
+                    "updated_at": now,
+                },
+            )
+
+        await store.db.update(
+            "hermes_video_assets",
+            {"status": "queued", "error_message": None, "updated_at": now},
+            where={"id": f"eq.{video_id}"},
+        )
+        try:
+            await queue.enqueue_video(str(job["id"]))
+            enqueued += 1
+            logger.info("automatic private YouTube upload enqueued video=%s job=%s", video_id, job["id"])
+        except Exception:
+            # The durable pending row is recovered by recover_pending on the next scan.
+            logger.exception("automatic YouTube upload persisted but queue push failed video=%s", video_id)
+    return enqueued
+
+
 async def _job_heartbeat(store: PersistentStore, job_id: str, stop: asyncio.Event) -> None:
     """Refresh a running job lease every 30 seconds independently of its long task."""
     while not stop.is_set():
