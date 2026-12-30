@@ -1216,9 +1216,23 @@ async def recover_pending(store: PersistentStore, queue: JobQueue) -> None:
     now = datetime.now(timezone.utc)
     stale_before = now - timedelta(seconds=75)
     recovered = 0
-    # The nested PostgREST-style OR filter missed stale pending rows on the
-    # asyncpg backend. Filter the small durable job set in Python instead.
-    for job in await store.list_jobs():
+    # Query each durable state explicitly. The asyncpg adapter's generic
+    # unfiltered list can omit rows under the current connection pool, while
+    # simple equality filters are stable on both Postgres and REST backends.
+    jobs = []
+    for job_status in ("pending", "retrying", "running"):
+        jobs.extend(await store.db.select(
+            "hermes_jobs",
+            params={"select": "*", "status": f"eq.{job_status}"},
+        ))
+    logger.info(
+        "recovery scan candidates total=%s pending=%s retrying=%s running=%s",
+        len(jobs),
+        sum(1 for item in jobs if item.get("status") == "pending"),
+        sum(1 for item in jobs if item.get("status") == "retrying"),
+        sum(1 for item in jobs if item.get("status") == "running"),
+    )
+    for job in jobs:
         status = job.get("status")
         if status not in {"pending", "retrying", "running"}:
             continue
