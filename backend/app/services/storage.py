@@ -99,7 +99,7 @@ class SupabaseStorage:
 
     async def upload(self, path: str, content: bytes, content_type: str) -> str:
         await self.ensure_bucket()
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(timeout=120) as client:
             response = await client.post(
                 f"{self.storage_base}/object/{self.bucket}/{path}",
                 headers={**self._headers(), "Content-Type": content_type, "x-upsert": "true"},
@@ -108,3 +108,14 @@ class SupabaseStorage:
             if response.is_error:
                 raise StorageError(f"Storage upload failed: {response.status_code} {response.text[:500]}")
         return await self.create_signed_url(path, expires_in=604800)
+
+    async def download(self, path: str) -> bytes:
+        self._ensure_configured()
+        async with httpx.AsyncClient(timeout=120) as client:
+            response = await client.get(
+                f"{self.storage_base}/object/{self.bucket}/{path}",
+                headers=self._headers(),
+            )
+            if response.is_error:
+                raise StorageError(f"Storage download failed: {response.status_code} {response.text[:500]}")
+            return response.content
