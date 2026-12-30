@@ -172,7 +172,37 @@ def _draw_wrapped(
     return y
 
 
-def _make_slide(path: Path, *, title: str, heading: str, caption: str, width: int, height: int, index: int) -> None:
+def _make_slide(path: Path, *, title: str, heading: str, caption: str, width: int, height: int, index: int, kids_mode: bool = False) -> None:
+    if kids_mode:
+        image = Image.new("RGB", (width, height), (255, 246, 225))
+        draw = ImageDraw.Draw(image)
+        for y in range(height):
+            ratio = y / max(1, height - 1)
+            color = (255, int(244 - 15 * ratio), int(224 + 18 * ratio))
+            draw.line((0, y, width, y), fill=color)
+        draw.ellipse((int(width * .70), -int(height * .18), int(width * 1.08), int(height * .25)), fill=(193, 232, 255))
+        draw.ellipse((-int(width * .18), int(height * .68), int(width * .28), int(height * 1.12)), fill=(255, 211, 224))
+        # Original, simple cartoon mascot: a friendly armadillo.
+        cx, cy = int(width * .79), int(height * .43)
+        radius = max(54, int(min(width, height) * .105))
+        draw.ellipse((cx-radius, cy-radius, cx+radius, cy+radius), fill=(173, 125, 86), outline=(105, 72, 52), width=max(3, radius//18))
+        draw.ellipse((cx-radius*.78, cy-radius*1.25, cx-radius*.25, cy-radius*.35), fill=(173,125,86), outline=(105,72,52), width=max(2,radius//24))
+        draw.ellipse((cx+radius*.25, cy-radius*1.25, cx+radius*.78, cy-radius*.35), fill=(173,125,86), outline=(105,72,52), width=max(2,radius//24))
+        eye = max(5, radius//12)
+        draw.ellipse((cx-radius*.38-eye, cy-radius*.12-eye, cx-radius*.38+eye, cy-radius*.12+eye), fill=(30,35,48))
+        draw.ellipse((cx+radius*.38-eye, cy-radius*.12-eye, cx+radius*.38+eye, cy-radius*.12+eye), fill=(30,35,48))
+        draw.arc((cx-radius*.28, cy+radius*.02, cx+radius*.28, cy+radius*.42), start=5, end=175, fill=(70,45,38), width=max(3,radius//18))
+        draw.ellipse((cx-radius*.62, cy+radius*.10, cx-radius*.38, cy+radius*.30), fill=(255,150,160))
+        draw.ellipse((cx+radius*.38, cy+radius*.10, cx+radius*.62, cy+radius*.30), fill=(255,150,160))
+        margin = int(width * .075)
+        draw.rounded_rectangle((margin, int(height*.07), width-margin, int(height*.91)), radius=max(22,width//35), fill=(255,255,255), outline=(247,185,111), width=max(2,width//400))
+        draw.text((margin+int(width*.035), int(height*.12)), "HISTÓRIA PARA APRENDER", font=_font(max(17,width//65),True), fill=(115,75,130))
+        _draw_wrapped(draw, heading or title, _font(max(34,width//22),True), margin+int(width*.035), int(height*.28), int(width*.68), (65,76,112), line_gap=12, max_lines=3)
+        _draw_wrapped(draw, caption, _font(max(20,width//48),False), margin+int(width*.035), int(height*.63), int(width*.82), (72,83,105), line_gap=8, max_lines=3)
+        draw.text((margin+int(width*.035), int(height*.84)), f"AVENTURA {index:02d}  •  TICO, O TATU", font=_font(max(14,width//90),True), fill=(180,112,74))
+        image.save(path, format="PNG", optimize=True)
+        return
+
     image = Image.new("RGB", (width, height), (7, 10, 20))
     draw = ImageDraw.Draw(image)
     for y in range(height):
@@ -294,6 +324,7 @@ async def render_video(script: dict[str, Any], video_id: str, *, aspect_ratio: s
             slide_path, title=str(script.get("title") or ""),
             heading=str(scene.get("heading") or scene.get("caption") or ""),
             caption=str(scene["narration"]), width=width, height=height, index=index,
+            kids_mode=str(script.get("audience") or "") == "children",
         )
         slides.append(slide_path)
 
@@ -343,6 +374,54 @@ async def render_video(script: dict[str, Any], video_id: str, *, aspect_ratio: s
         video_path=str(video_path), thumbnail_path=str(thumbnail_path),
         captions_srt=captions, duration_seconds=round(duration, 3), video_bytes=size,
     )
+
+
+
+def build_kids_script(topic: str, *, target_seconds: int = 60) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Create a locally generated, age-appropriate educational mini-story without paid AI."""
+    subject = re.sub(r"[^\\w\\sÀ-ÿ,.-]", "", str(topic or "amizade")).strip()[:90] or "amizade"
+    title = f"Tico, o tatu: aprendendo sobre {subject}"
+    scenes = [
+        {
+            "heading": "Uma nova descoberta!",
+            "caption": "Toda aventura começa com curiosidade.",
+            "narration": f"Olá, pequenos exploradores! Hoje Tico, um tatu muito curioso, vai descobrir algo especial sobre {subject}. Preparem a imaginação, porque nossa aventura está começando e todos podem aprender brincando!"
+        },
+        {
+            "heading": "Tico observa com atenção",
+            "caption": "Olhar, perguntar e descobrir.",
+            "narration": f"Enquanto passeia pela floresta colorida, Tico encontra uma pista sobre {subject}. Ele para, observa com calma e faz perguntas. Aprender começa assim: prestando atenção, conversando e respeitando o tempo de cada descoberta."
+        },
+        {
+            "heading": "Uma ideia importante",
+            "caption": "Pequenas atitudes fazem diferença.",
+            "narration": f"Tico percebe que conhecer {subject} pode ajudar nas escolhas do dia a dia. Com a ajuda dos amigos, ele divide a descoberta em passos simples. Ninguém precisa saber tudo de uma vez: podemos aprender juntos!"
+        },
+        {
+            "heading": "Vamos praticar?",
+            "caption": "Pense em uma maneira de aprender.",
+            "narration": f"Agora é a sua vez! Pense em uma coisa que você já sabe sobre {subject} e em uma pergunta que gostaria de fazer. Converse com um adulto de confiança e descubra uma resposta com carinho e curiosidade."
+        },
+        {
+            "heading": "Até a próxima aventura!",
+            "caption": "Curiosidade, respeito e amizade.",
+            "narration": f"Tico ficou feliz porque aprendeu mais sobre {subject} e também ouviu seus amigos. Lembre-se: cada pessoa aprende de um jeito e no seu próprio ritmo. Obrigado por participar. Até a próxima história!"
+        },
+    ]
+    script = {
+        "title": title[:90],
+        "description": f"Uma história infantil original com Tico, o tatu, para conversar e aprender brincando sobre {subject}. Conteúdo educativo e adequado para crianças, com narração em português.",
+        "tags": ["história infantil", "educação infantil", "aprender brincando", "Tico o tatu"],
+        "scenes": scenes,
+        "audience": "children",
+        "made_for_kids": True,
+        "source_policy": "original_offline_template",
+    }
+    audit = audit_script(script)
+    if not audit["passed"]:
+        raise ValueError("Roteiro infantil reprovado: " + " ".join(audit["errors"]))
+    script["audit"] = audit
+    return script, audit
 
 
 def video_script_prompt(topic: str, *, target_seconds: int, aspect_ratio: str) -> tuple[str, str]:
