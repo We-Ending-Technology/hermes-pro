@@ -2,7 +2,11 @@ from __future__ import annotations
 import asyncio, json, time
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
+import logging
 from redis.asyncio import Redis
+
+logger = logging.getLogger("hermes.queue")
 
 QUEUE_NAME = "hermes:jobs:product_generation"
 VIDEO_QUEUE_NAME = "hermes:jobs:video_generation"
@@ -108,8 +112,26 @@ class JobQueue:
         await self.redis.lpush(AGENT_QUEUE_NAME, json.dumps({"job_id": job_id}))
     async def _move(self, source: str, processing: str, timeout: int):
         raw = await self.redis.blmove(source, processing, timeout, src="RIGHT", dest="LEFT")
-        if not raw: return None
-        return str(json.loads(raw)["job_id"])
+        if not raw:
+            return None
+        try:
+            payload = json.loads(raw)
+            job_id = payload.get("job_id") if isinstance(payload, dict) else None
+            if not isinstance(job_id, str):
+                raise ValueError("missing job_id")
+            UUID(job_id)
+            return job_id
+        except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            # Poison-pill entries must never terminate the worker. Remove only the
+            # malformed item moved into the processing list; durable valid jobs
+            # remain recoverable from Postgres.
+            await self.redis.lrem(processing, 1, raw)
+            logger.error(
+                "discarded malformed queue entry source=%s reason=%s",
+                source,
+                type(exc).__name__,
+            )
+            return None
     async def dequeue_agent(self, timeout: int = 1):
         return await self._move(AGENT_QUEUE_NAME, AGENT_PROCESSING_QUEUE_NAME, timeout)
     async def dequeue_video(self, timeout: int = 1):
