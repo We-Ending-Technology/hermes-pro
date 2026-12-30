@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api.js";
 import "./video-factory.css";
 
@@ -35,6 +35,7 @@ function formatBytes(value) {
 
 export default function VideoFactory() {
   const [items, setItems] = useState([]);
+  const initialProductionStarted = useRef(false);
   const [topic, setTopic] = useState("");
   const [aspectRatio, setAspectRatio] = useState("16:9");
   const [duration, setDuration] = useState("90");
@@ -59,6 +60,27 @@ export default function VideoFactory() {
           }
         } catch (queueError) {
           console.warn("Auto-upload de vídeos prontos será repetido na próxima atualização.", queueError);
+        }
+      }
+
+      // Bootstrap the first requested kids video once, using a stable idempotency
+      // key so refreshes/retries cannot create duplicate productions.
+      if (!initialProductionStarted.current && (!Array.isArray(videos?.items) || videos.items.length === 0)) {
+        initialProductionStarted.current = true;
+        try {
+          await call("/api/v1/videos", {
+            method: "POST",
+            body: JSON.stringify({
+              topic: "Amizade e respeito",
+              aspect_ratio: "16:9",
+              target_duration_seconds: 60,
+              idempotency_key: "hermes-kids-amizade-respeito-bootstrap-v1",
+            }),
+          });
+          videos = await call("/api/v1/videos");
+          setNotice("Primeira história infantil registrada automaticamente na fábrica.");
+        } catch (bootstrapError) {
+          console.error("A produção inicial automática será tentada novamente ao reabrir a fábrica.", bootstrapError);
         }
       }
       setItems(Array.isArray(videos?.items) ? videos.items : []);
