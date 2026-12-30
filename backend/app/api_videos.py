@@ -199,11 +199,30 @@ async def get_video(video_id: str) -> dict[str, Any]:
 
 
 @router.get("/{video_id}/file")
-async def download_video_file(video_id: str) -> RedirectResponse:
+async def download_video_file(video_id: str) -> Response:
     row = await _get_video(video_id)
     object_path = str(row.get("video_path") or "")
     if not object_path:
         raise HTTPException(status_code=404, detail="O arquivo MP4 ainda não foi armazenado.")
+    if object_path.startswith("db://"):
+        db, _ = _runtime()
+        blobs = await db.select(
+            "hermes_video_blobs",
+            params={"select": "mp4", "video_id": f"eq.{video_id}", "limit": "1"},
+        )
+        if not blobs:
+            raise HTTPException(status_code=404, detail="O MP4 persistente não foi encontrado no banco.")
+        payload = bytes(blobs[0]["mp4"])
+        return Response(
+            content=payload,
+            media_type="video/mp4",
+            headers={
+                "Content-Length": str(len(payload)),
+                "Content-Disposition": f'inline; filename="{video_id}.mp4"',
+                "Cache-Control": "private, max-age=300",
+                "Accept-Ranges": "none",
+            },
+        )
     storage = SupabaseStorage(get_settings(), bucket="hermes-videos")
     try:
         signed_url = await storage.create_signed_url(object_path, expires_in=3600)

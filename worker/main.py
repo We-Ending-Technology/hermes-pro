@@ -1014,14 +1014,25 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
         video_path = str(asset.get("video_path") or "")
         thumbnail_path = str(asset.get("thumbnail_path") or "")
         if action == "upload_private" and video_path and not Path(video_path).is_file():
-            storage = SupabaseStorage(settings, bucket="hermes-videos")
             local_dir = Path(os.getenv("HERMES_VIDEO_DIR", "/tmp/hermes-videos")) / video_id
             local_dir.mkdir(parents=True, exist_ok=True)
             local_video = local_dir / "final.mp4"
             local_thumbnail = local_dir / "thumbnail.jpg"
-            local_video.write_bytes(await storage.download(video_path))
-            if thumbnail_path:
-                local_thumbnail.write_bytes(await storage.download(thumbnail_path))
+            if video_path.startswith("db://"):
+                blob_rows = await store.db.select(
+                    "hermes_video_blobs",
+                    params={"select": "mp4,thumbnail", "video_id": f"eq.{video_id}", "limit": "1"},
+                )
+                if not blob_rows:
+                    raise RuntimeError("O MP4 persistente não foi encontrado no PostgreSQL.")
+                local_video.write_bytes(bytes(blob_rows[0]["mp4"]))
+                if blob_rows[0].get("thumbnail"):
+                    local_thumbnail.write_bytes(bytes(blob_rows[0]["thumbnail"]))
+            else:
+                storage = SupabaseStorage(settings, bucket="hermes-videos")
+                local_video.write_bytes(await storage.download(video_path))
+                if thumbnail_path:
+                    local_thumbnail.write_bytes(await storage.download(thumbnail_path))
             video_path = str(local_video)
             thumbnail_path = str(local_thumbnail)
         if not video_path or not Path(video_path).is_file() or not thumbnail_path or not Path(thumbnail_path).is_file():
@@ -1047,13 +1058,20 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                     "format": str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
                 },
             }
-            storage = SupabaseStorage(settings, bucket="hermes-videos")
-            video_object_path = f"{video_id}/final.mp4"
-            thumbnail_object_path = f"{video_id}/thumbnail.jpg"
-            logger.info("permanent video storage upload started video=%s bytes=%s", video_id, rendered.video_bytes)
-            await storage.upload(video_object_path, Path(video_path).read_bytes(), "video/mp4")
-            await storage.upload(thumbnail_object_path, Path(thumbnail_path).read_bytes(), "image/jpeg")
-            logger.info("permanent video storage upload completed video=%s", video_id)
+            video_object_path = f"db://{video_id}/final.mp4"
+            thumbnail_object_path = f"db://{video_id}/thumbnail.jpg"
+            logger.info("durable PostgreSQL video storage started video=%s bytes=%s", video_id, rendered.video_bytes)
+            await store.db.upsert(
+                "hermes_video_blobs",
+                {
+                    "video_id": video_id,
+                    "mp4": Path(video_path).read_bytes(),
+                    "thumbnail": Path(thumbnail_path).read_bytes(),
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                },
+                conflict="video_id",
+            )
+            logger.info("durable PostgreSQL video storage completed video=%s", video_id)
             asset = await store.db.update(
                 "hermes_video_assets",
                 {
