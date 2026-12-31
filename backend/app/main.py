@@ -21,6 +21,7 @@ from .api_commercial import router as commercial_router
 from .api_kiwify import router as kiwify_api_router, client as kiwify_api_client
 from .api_youtube import router as youtube_router, db as youtube_db
 from .api_videos import router as videos_router, configure_video_api
+from .api_kaggle import router as kaggle_router, configure_kaggle_api
 from .core.config import get_settings
 from .db.supabase import SupabaseREST, SupabaseError
 from .queue import JobQueue
@@ -49,6 +50,7 @@ store = PersistentStore(db)
 sales_service = SalesService(db)
 queue = JobQueue(settings.redis_url)
 configure_video_api(db, queue)
+configure_kaggle_api(db)
 autonomy = AutonomyService(settings, store)
 
 
@@ -162,7 +164,7 @@ async def require_private_api_key(request: Request, call_next):
         "/api/youtube/oauth/start",
         "/api/youtube/oauth/callback",
     }
-    if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/entrega/"):
+    if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/entrega/") or request.url.path.startswith("/api/v1/kaggle/"):
         return await call_next(request)
     expected = settings.hermes_api_proxy_secret or ""
     supplied = request.headers.get("X-Hermes-API-Key", "")
@@ -189,6 +191,7 @@ app.include_router(commercial_router)
 app.include_router(kiwify_api_router)
 app.include_router(youtube_router)
 app.include_router(videos_router)
+app.include_router(kaggle_router)
 app.include_router(covers_router)
 app.include_router(ebook_delivery_router)
 
