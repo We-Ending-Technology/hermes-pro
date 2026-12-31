@@ -16,7 +16,7 @@ from .db.supabase import SupabaseREST
 logger = logging.getLogger("hermes.kaggle")
 router = APIRouter(prefix="/api/v1/kaggle", tags=["kaggle-worker"])
 _db: SupabaseREST | None = None
-MAX_VIDEO_BYTES = 120 * 1024 * 1024
+MAX_VIDEO_BYTES = 70 * 1024 * 1024
 MAX_THUMBNAIL_BYTES = 8 * 1024 * 1024
 
 
@@ -55,7 +55,7 @@ async def next_video(x_hermes_kaggle_token: str | None = Header(default=None)) -
     _authorize(x_hermes_kaggle_token)
     db = _database()
     now = datetime.now(timezone.utc)
-    stale = (now - timedelta(minutes=20)).isoformat()
+    stale = (now - timedelta(minutes=90)).isoformat()
     await db.update(
         "hermes_video_assets",
         {"status": "awaiting_gpu", "error_message": "Executor Kaggle reconectado; aguardando retirada do trabalho.", "updated_at": now.isoformat()},
