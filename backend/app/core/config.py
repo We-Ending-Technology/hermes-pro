@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     shopify_webhook_secret: str | None = Field(default=None, validation_alias="SHOPIFY_WEBHOOK_SECRET")
     hermes_public_api_url: str = Field(default="https://hermes-pro-api-commercial.onrender.com", validation_alias="HERMES_PUBLIC_API_URL")
     hermes_api_proxy_secret: str | None = Field(default=None, validation_alias="HERMES_API_PROXY_SECRET")
+    kaggle_worker_token: str | None = Field(default=None, validation_alias="KAGGLE_WORKER_TOKEN")
     telegram_bot_token: str | None = Field(default=None, validation_alias="TELEGRAM_BOT_TOKEN")
     telegram_chat_id: str | None = Field(default=None, validation_alias="TELEGRAM_CHAT_ID")
     youtube_client_id: str | None = Field(default=None, validation_alias="YOUTUBE_CLIENT_ID")
