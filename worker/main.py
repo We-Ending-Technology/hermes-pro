@@ -1065,6 +1065,24 @@ async def process_video(job_id: str, store: PersistentStore, queue: JobQueue) ->
                         aspect_ratio=str(asset.get("aspect_ratio") or payload.get("aspect_ratio") or "16:9"),
                     )
                 except VideoProviderUnavailable as exc:
+                    if os.getenv("HERMES_VIDEO_PROVIDER", "").strip().lower() == "kaggle":
+                        await store.db.update(
+                            "hermes_video_assets",
+                            {
+                                "status": "awaiting_gpu",
+                                "error_message": "Aguardando notebook Kaggle gratuito com GPU.",
+                                "audit_report": {
+                                    **(audit_report if isinstance(audit_report, dict) else {}),
+                                    "render": {"passed": False, "provider": "kaggle", "status": "awaiting_gpu"},
+                                    "publication_gate": {"approved": False, "human_approved": False, "reason": "awaiting_kaggle_gpu"},
+                                },
+                                "updated_at": datetime.now(timezone.utc).isoformat(),
+                            },
+                            where={"id": f"eq.{video_id}"},
+                        )
+                        await store.update_job(job_id, "paused", attempts=attempts, error_message="Aguardando executor Kaggle gratuito.")
+                        logger.info("kids video queued for Kaggle GPU video=%s", video_id)
+                        return
                     await store.db.update(
                         "hermes_video_assets",
                         {
