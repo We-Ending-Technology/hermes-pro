@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import hashlib
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -31,7 +32,13 @@ def _database() -> SupabaseREST:
 
 
 def _authorize(token: str | None) -> None:
-    expected = get_settings().kaggle_worker_token or ""
+    settings = get_settings()
+    root_secret = settings.kaggle_worker_token or settings.hermes_api_proxy_secret or ""
+    expected = hmac.new(
+        root_secret.encode("utf-8"),
+        b"hermes-kaggle-video-worker-v1",
+        hashlib.sha256,
+    ).hexdigest() if root_secret else ""
     if not expected or not token or not hmac.compare_digest(token, expected):
         raise HTTPException(status_code=401, detail="Kaggle worker authentication failed.")
 
